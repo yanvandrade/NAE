@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1600" viewBox="0 0 1200 1600">
+  <defs>
+    <filter id="paper" x="-5%" y="-5%" width="110%" height="110%">
+      <feTurbulence type="fractalNoise" baseFrequency=".65" numOctaves="2" seed="12"/>
+      <feColorMatrix values=".12 0 0 0 .78 .12 0 0 0 .76 .12 0 0 0 .69 0 0 0 .10 0"/>
+      <feBlend in="SourceGraphic" mode="multiply"/>
+    </filter>
+    <pattern id="grain" width="130" height="130" patternUnits="userSpaceOnUse">
+      <circle cx="14" cy="20" r="1.2" fill="#897f69" opacity=".16"/><circle cx="88" cy="67" r="1" fill="#897f69" opacity=".13"/>
+      <path d="M15 105l25-2M74 16l20 1M99 116l18-3" stroke="#938a77" opacity=".12"/>
+    </pattern>
+  </defs>
+  <rect width="1200" height="1600" fill="#171717"/>
+  <path d="M68 90 Q150 60 275 72 L1124 52 1130 1513 66 1535Z" fill="#e9e6dc" stroke="#aaa69a" stroke-width="5"/>
+  <path d="M68 90 Q150 60 275 72 L1124 52 1130 1513 66 1535Z" fill="url(#grain)"/>
+  <g font-family="Arial, sans-serif" fill="#292929" text-anchor="middle">
+    <text x="715" y="177" font-size="73" font-weight="800" letter-spacing="2">HOSPITAL SANTA AURORA</text>
+    <text x="715" y="220" font-size="25" font-weight="700">CENTRO DE SAÚDE — UNIVERSO FICCIONAL</text>
+    <text x="600" y="325" font-size="43" font-weight="700">DOCUMENTO DE AFASTAMENTO</text>
+    <path d="M367 342h466" stroke="#292929" stroke-width="4"/>
+  </g>
+  <g font-family="Arial, sans-serif" fill="#292929" font-size="30">
+    <text x="140" y="445">Declaramos, para fins narrativos, que</text>
+    <line x1="140" y1="520" x2="1050" y2="520" stroke="#373737" stroke-dasharray="3 5" stroke-width="3"/>
+    <text x="145" y="507" font-family="Georgia, serif" font-style="italic" font-size="40" fill="#243d70">Alex Silva</text>
+    <text x="140" y="585">deverá se ausentar de suas atividades por</text>
+    <text x="705" y="585" font-family="Georgia, serif" font-style="italic" font-size="39" fill="#243d70">1 dia</text>
+    <text x="140" y="650">a partir da data indicada abaixo.</text>
+    <text x="140" y="760">Local e data</text>
+    <line x1="140" y1="800" x2="1050" y2="800" stroke="#373737" stroke-dasharray="3 5" stroke-width="3"/>
+    <text x="360" y="790" font-family="Georgia, serif" font-style="italic" font-size="43" fill="#243d70">Santa Aurora, 29/10/2026</text>
+    <text x="140" y="930">Responsável pelo atendimento</text>
+    <line x1="140" y1="1000" x2="620" y2="1000" stroke="#373737" stroke-dasharray="3 5" stroke-width="3"/>
+    <text x="150" y="1055" font-size="22">Dra. Marina Reis — Registro fictício SA-2048</text>
+  </g>
+  <g transform="rotate(-13 620 1170)">
+    <rect x="142" y="1102" width="950" height="130" rx="10" fill="none" stroke="#9a3131" stroke-width="9"/>
+    <text x="617" y="1190" text-anchor="middle" font-family="Arial,sans-serif" font-size="65" font-weight="900" letter-spacing="5" fill="#9a3131">FICTÍCIO • USO EM JOGO</text>
+  </g>
+  <text x="600" y="1430" text-anchor="middle" font-family="Arial,sans-serif" font-size="23" font-weight="700" fill="#444">Este item é um adereço cenográfico e não tem validade médica ou legal.</text>
+</svg>
