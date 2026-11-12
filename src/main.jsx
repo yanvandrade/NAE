@@ -8,5 +8,11 @@ import './polish.css';
 import './screens.css';
 import './restricted.css';
 import './auth.css';
+import './figma.css';
+import './figma-workspace.css';
+import './figma-auth.css';
+import './figma-informatives.css';
+import './figma-administration.css';
+import './nae-final.css';
 
 createRoot(document.getElementById('root')).render(<React.StrictMode><App /></React.StrictMode>);

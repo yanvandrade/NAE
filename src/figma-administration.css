@@ -1,0 +1,139 @@
+.administration-workspace { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; color: #19283c; }
+.content:has(.administration-users) { padding-top: 20px; }
+.administration-heading { margin: 0 0 8px; }
+.administration-heading nav { display: flex; flex-wrap: wrap; gap: 3px; color: #124e83; font-size: 12px; line-height: 18px; margin-bottom: 4px; }
+.administration-heading nav button { padding: 0; border: 0; background: transparent; color: inherit; font-size: inherit; }
+.administration-heading nav button:hover { text-decoration: underline; }
+.administration-heading h1 { margin: 0; color: #19283c; font: 600 30px/44px Inter, Arial, sans-serif; letter-spacing: 0; }
+.administration-heading > p { margin: 4px 0 0; font-size: 14px; line-height: 22px; color: #465568; }
+.administration-workspace .administration-panel { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; justify-items: stretch; gap: 12px; padding: 24px; border: 1px solid #b8c9e3; border-radius: 14px; background: #fff; }
+.administration-panel > h2, .administration-panel-heading h2 { margin: 0; color: #19283c; font: 600 18px/26px Inter, Arial, sans-serif; }
+.administration-panel > p, .administration-options p, .administration-summary p { margin: 0; font-size: 14px; line-height: 22px; color: #465568; }
+.administration-panel > small, .administration-panel small, .administration-request-form > small { color: #465568; font-size: 12px; line-height: 18px; }
+.administration-panel > small { display: block; }
+.administration-banner { display: flex; align-items: flex-start; gap: 12px; padding: 16px; border-radius: 12px; background: #edf3ff; color: #124e83; }
+.administration-banner > div { min-width: 0; flex: 1; }
+.administration-banner > svg { color: #2467db; flex: none; margin-top: 1px; }
+.administration-banner > strong, .administration-banner > div > strong { display: block; color: #124e83; font-size: 12px; line-height: 18px; font-weight: 600; }
+.administration-banner > p, .administration-banner > div > p { margin: 4px 0 0; color: #124e83; font-size: 12px; line-height: 18px; }
+.administration-banner:has(> strong) { display: block; }
+.administration-banner.is-amber { background: #fff0d8; }
+.administration-banner.is-amber strong, .administration-banner.is-amber p { color: #885a18; }
+.administration-banner.is-bordered { border: 1px solid #d7e6ff; background: transparent; }
+.administration-info-button { min-width: 0; width: min(360px, 100%); justify-self: start; gap: 6px; border-color: #b8c9e3 !important; font-size: 14px; }
+.administration-banner .administration-info-button { margin-top: 6px; }
+.administration-user-filters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 16px; }
+.administration-workspace .field { color: #19283c; font-size: 14px; line-height: 22px; gap: 6px; font-weight: 400; }
+.administration-workspace .field input, .administration-workspace .field select, .administration-workspace .field textarea { width: 100%; min-width: 0; min-height: 48px; padding: 12px 16px; border: 1px solid #b8c9e3; border-radius: 8px; background: #fff; color: #465568; font: 400 14px/22px Inter, Arial, sans-serif; }
+.administration-workspace .field input[readonly] { color: #465568; background: #fff; }
+.administration-user-filters > .button { grid-column: 1 / -1; min-height: 48px; }
+.administration-muted-button { color: #465568; background: #eaf0f7; border: 1px solid #b8c9e3; }
+.administration-muted-button:hover { border-color: #004b87; background: #edf3ff; }
+.administration-workspace .button:disabled { opacity: 1; color: #465568; background: #eaf0f7; cursor: not-allowed; }
+.administration-workspace table { min-width: 760px; }
+.administration-workspace thead { background: #eaf0f7; }
+.administration-workspace th { height: 40px; padding: 10px 12px; color: #465568; font-size: 12px; line-height: 20px; font-weight: 600; }
+.administration-workspace td { height: 88px; padding: 14px 12px; border-bottom: 1px solid #b8c9e3; color: #465568; font-size: 14px; line-height: 22px; }
+.administration-workspace td:first-child { color: #19283c; }
+.administration-workspace tbody tr:last-child td { border-bottom: 1px solid #b8c9e3; }
+.administration-workspace td .button { min-width: 120px; min-height: 44px; padding: 8px 12px; }
+.administration-users th:nth-child(1) { width: 16%; }
+.administration-users th:nth-child(2) { width: 16%; }
+.administration-users th:nth-child(3) { width: 16%; }
+.administration-users th:nth-child(4) { width: 16%; }
+.administration-users th:nth-child(5) { width: 36%; }
+.administration-users { margin-top: 12px; }
+.administration-workspace:has(.administration-users) > .administration-banner { padding: 0 16px; background: transparent; }
+.administration-cell-small { display: block; margin-top: 4px; }
+.administration-badge { display: inline-flex; align-items: center; justify-content: flex-start; justify-self: start; min-height: 29px; padding: 5px 8px; border-radius: 5px; background: #edf3ff; color: #124e83; font-size: 12px; line-height: 19px; font-weight: 600; white-space: nowrap; }
+.administration-badge.is-amber { color: #885a18; background: #fff0d8; }
+.administration-two-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.administration-two-columns > .button { width: 100%; }
+.administration-options > div { display: grid; gap: 8px; padding: 16px; border-radius: 12px; background: #eaf0f7; }
+.administration-options strong, .administration-summary > strong { font-size: 14px; line-height: 22px; font-weight: 500; color: #19283c; }
+.administration-options p { margin: 2px 0 4px; }
+.administration-options .button { width: 100%; border-color: #b8c9e3; }
+.administration-options + small { margin-top: 12px; }
+.administration-fact { display: grid; align-content: start; gap: 4px; }
+.administration-fact > span { color: #465568; font-size: 12px; line-height: 18px; }
+.administration-fact > strong { color: #19283c; font-size: 14px; line-height: 22px; font-weight: 500; overflow-wrap: anywhere; }
+.administration-review-columns { display: grid; grid-template-columns: minmax(0, 420fr) minmax(0, 700fr); gap: 24px; align-items: start; }
+.administration-review-columns > .administration-panel { gap: 16px; border-color: #edf3ff; }
+.administration-review-form { gap: 18px !important; }
+.administration-summary { display: grid; gap: 6px; padding: 16px; border-radius: 12px; background: #eaf0f7; }
+.administration-back { width: min(300px, 100%); justify-self: start; }
+.administration-request-columns { display: grid; grid-template-columns: minmax(0, 380fr) minmax(0, 740fr); align-items: start; gap: 24px; }
+.administration-request-columns > .administration-panel { gap: 12px; }
+.administration-request-form > .administration-banner { padding: 16px; border-radius: 12px; }
+.administration-request-form .field { color: #19283c; font-weight: 500; }
+.administration-request-form .field input, .administration-request-form .field select { min-height: 44px; padding: 10px 16px; }
+.administration-inline-error { margin: 0; padding: 12px; border-radius: 8px; color: #9c333a !important; background: #fff0f1; font-size: 13px !important; line-height: 20px !important; }
+.administration-decision { margin: 0; padding: 12px; border-radius: 8px; color: #124e83 !important; background: #edf3ff; font-size: 13px !important; line-height: 20px !important; }
+.administration-confirm-examples > div { display: grid; gap: 10px; padding: 16px; border-radius: 12px; background: #edf3ff; }
+.administration-confirm-examples strong { font-size: 14px; line-height: 22px; font-weight: 500; }
+.administration-confirm-examples p { margin: 0; color: #465568; font-size: 12px; line-height: 18px; }
+.administration-confirm-examples .button { width: 100%; margin-top: 0; border-color: #b8c9e3; }
+.administration-permissions table { min-width: 1040px; }
+.administration-permissions th { color: #124e83; font-size: 12px; }
+.administration-permissions th:nth-child(n+3), .administration-permissions td:nth-child(n+3) { text-align: center; }
+.administration-permissions td { height: 48px; padding: 12px; }
+.administration-permissions td:nth-child(n+3) { color: #124e83; font-size: 12px; }
+.administration-modal-copy { display: grid; gap: 16px; padding: 24px; color: #465568; font-size: 14px; line-height: 22px; }
+.administration-modal-copy p { margin: 0; }
+.administration-modal-copy > .button { justify-self: end; }
+.administration-empty { padding: 24px 16px; text-align: center; background: #f6f8fc; border-radius: 8px; }
+.administration-panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+
+.audit-workspace { gap: 16px; }
+.audit-workspace .administration-panel { border-color: #d7e6ff; }
+.audit-workspace .administration-heading > p { color: #124e83; }
+.audit-search-panel form { display: grid; gap: 16px; }
+.audit-search-fields { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; }
+.audit-search-fields textarea { height: 88px; min-height: 88px !important; resize: vertical; }
+.audit-search-fields .field { font-weight: 400; }
+.audit-search-fields .field input, .audit-search-fields .field select, .audit-search-fields .field textarea { border-color: #7d94b2; }
+.audit-search-panel .administration-two-columns { gap: 12px; }
+.audit-search-panel .button { min-height: 48px; border-color: #7d94b2; }
+.audit-search-panel .button:first-child { color: #004b87; border-color: #004b87; }
+.audit-search-panel > small, .audit-workspace .administration-panel > p, .audit-workspace .administration-panel > small { color: #124e83; }
+.audit-event-table th { color: #124e83; }
+.audit-event-table td { height: 100px; border-color: #d7e6ff !important; }
+.audit-event-table th:nth-child(1) { width: 16%; }
+.audit-event-table th:nth-child(2) { width: 18%; }
+.audit-event-table th:nth-child(3) { width: 33%; }
+.audit-event-table th:nth-child(4) { width: 12%; }
+.audit-event-table th:nth-child(5) { width: 21%; }
+.audit-event-table td:nth-child(3) { color: #19283c; }
+.audit-event-table .administration-badge { display: table; }
+.audit-event-table td .button { min-width: 0; min-height: 32px; height: 32px; padding: 4px 12px; border-color: #004b87; }
+.audit-event-facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; }
+.audit-changes-table th { color: #124e83; }
+.audit-changes-table td { height: 80px; }
+.audit-changes-table small, .audit-changes-table strong { display: block; }
+.audit-changes-table strong { margin-top: 2px; color: #19283c; font-size: 14px; line-height: 22px; font-weight: 500; }
+.audit-detail-columns { display: grid; grid-template-columns: minmax(0, 440fr) minmax(0, 680fr); gap: 24px; align-items: start; }
+.audit-detail-columns .administration-panel { border-color: #b8c9e3; }
+.audit-detail-columns .administration-fact { margin-top: 0; }
+
+@media (max-width: 1100px) {
+  .administration-user-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .audit-search-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .administration-review-columns, .administration-request-columns { grid-template-columns: minmax(0, 1fr); }
+  .audit-event-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 790px) {
+  .audit-search-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .audit-detail-columns { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+}
+@media (max-width: 560px) {
+  .administration-heading h1 { font-size: 26px; line-height: 36px; }
+  .administration-heading > p { font-size: 13px; line-height: 20px; }
+  .administration-workspace .administration-panel { padding: 18px; border-radius: 12px; }
+  .administration-panel > h2, .administration-panel-heading h2 { font-size: 17px; line-height: 25px; }
+  .administration-user-filters, .administration-two-columns, .audit-search-fields, .audit-event-facts { grid-template-columns: minmax(0, 1fr); }
+  .administration-panel-heading { align-items: flex-start; flex-direction: column; }
+  .administration-workspace .field input, .administration-workspace .field select, .administration-workspace .field textarea { min-height: 44px; padding: 10px 12px; }
+  .administration-review-columns, .administration-request-columns { gap: 16px; }
+  .administration-modal-copy { padding: 20px; }
+  .administration-info-button { font-size: 12px; }
+}

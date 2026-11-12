@@ -1,0 +1,84 @@
+.page-heading[hidden] { display: none; }
+.content { padding-top: 32px; }
+.page-heading { margin-bottom: 16px; }
+.content:has(.overview-grid) .page-heading { margin-bottom: 24px; }
+.referral-panel > h2 { margin-bottom: 18px; }
+.referral-mini-list { gap: 22px; }
+.referral-panel .mini-referral { margin-bottom: 0; }
+.overview-grid tbody td { border: 0; }
+.student-list-page td:nth-child(2), .student-list-page td:nth-child(3) { color: #465568; }
+.student-list-panel > h2 { margin-bottom: 8px; }
+.student-quicklinks > button > span { display: grid; place-items: center; }
+.student-record-page .profile-card { display: flex; flex-direction: column; align-items: stretch; gap: 20px; }
+.student-record-page .profile-card > .status { width: 100%; }
+.student-record-page .profile-card .profile-course { font-size: 14px; line-height: 22px; }
+.student-record-page .profile-card .detail-info span { text-transform: uppercase; font-size: 12px; }
+.student-record-page .profile-card .detail-info strong { font-weight: 400; font-size: 14px; }
+.student-record-page .profile-card .detail-info { gap: 12px; }
+.student-record-page .profile-card .profile-restricted { margin-top: 12px; }
+.workspace-form-layout .form-side { padding: 24px; }
+.workspace-form-layout .review-copy h3 { font-size: 18px; line-height: 26px; font-weight: 600; margin: 0 0 14px; }
+.workspace-form-layout .review-copy p { font-size: 14px; line-height: 22px; }
+.workspace-form-layout .form-disclaimer { font-size: 12px; color: #465568; margin: 0; }
+.workspace-form-layout .form-section > .form-actions { grid-column: 1 / -1; }
+.form-section .student-period-field .period-option { font-size: 12px; }
+.referral-page .referral-metrics { margin: 0; }
+.referral-page .metric-card { min-height: 145px; padding: 24px; }
+.referral-list-panel > h2 { margin-bottom: 12px; }
+.referral-filters { display: grid; grid-template-columns: 1.08fr 1fr; gap: 16px; margin-bottom: 8px; }
+.referral-list-panel td { height: 66px; border: 0; }
+.referral-list-panel td:not(:first-child) { color: #465568; }
+.referral-list-panel .text-action { font-size: 14px; }
+.referral-form-grid { grid-template-columns: minmax(0, 736fr) minmax(0, 384fr); gap: 24px; }
+.referral-fields { gap: 20px; padding: 24px; }
+.referral-field-grid { gap: 20px 16px; }
+.referral-form-grid .referral-fields h2 { font-size: 18px; line-height: 26px; font-weight: 600; }
+.referral-fields .form-actions { border: 0; padding: 0; justify-content: flex-start; }
+.referral-summary { padding: 24px; }
+.referral-summary > p { font-size: 14px; line-height: 22px; margin: 18px 0 0; }
+.referral-summary > .info-box { margin-top: 20px; }
+.referral-summary .button { white-space: normal; width: 100%; padding: 8px 12px; }
+.referral-detail-main { gap: 18px; }
+.referral-detail-main > .status { width: 220px; }
+.referral-detail-main p { font-size: 14px; line-height: 22px; margin: 0; }
+.referral-context p { color: #465568; }
+.referral-detail-main .note-box { background: #eaf0f7; border: 0; padding: 20px; }
+.referral-detail-main .note-box h2 { margin-bottom: 16px; }
+.referral-detail-main .form-actions { justify-content: flex-start; border: 0; padding: 0; }
+.referral-status-update { max-width: 300px; }
+.policy-copy { padding: 24px; font-size: 14px; line-height: 1.7; }
+.report-filters { padding: 0; background: transparent; border: 0; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 16px; }
+.report-filter-actions { grid-column: auto; align-self: start; display: flex; flex-direction: column-reverse; gap: 8px; align-items: stretch; }
+.report-filter-actions .button { width: 100%; background: #edf3ff; color: #1455a0; border: 1px solid #7d94b2; }
+.report-metrics .metric-icon, .report-panel .metric-icon { display: none; }
+.report-metrics .metric-card { border-color: #7d94b2; min-height: 145px; padding: 24px; }
+.reports-grid > .panel { border-color: #7d94b2; }
+.report-panel .bar-track { height: 24px; border-radius: 4px; }
+.report-panel .bar-track i { border-radius: 4px; }
+.report-panel .bars { gap: 18px; }
+.report-referral-count { padding: 20px; border-color: #7d94b2; margin-top: 20px; }
+.report-referral-count > strong, .report-referral-count > span { display: none; }
+.report-referral-count > small { color: #465568; font-size: 12px; }
+.report-privacy p { margin: 0 0 8px; }
+.report-privacy .button { min-width: 320px; }
+.appointment-editor .form-actions { justify-content: flex-start; border: 0; }
+.appointment-editor .info-box h2 { margin-bottom: 12px; }
+.appointment-referral-section { margin: 24px 12px; }
+.appointment-referral-section h2 { margin-bottom: 12px; }
+.appointment-referral-section .button { margin-top: 12px; }
+.appointment-editor .timeline-entry { padding: 10px 12px; background: #fff; border-radius: 10px; }
+.appointment-detail-main { display: grid; gap: 16px; }
+.next-action-fields { display: grid; gap: 12px; }
+@media (max-width: 1000px) {
+  .referral-form-grid { grid-template-columns: minmax(0, 1fr); }
+  .report-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 680px) {
+  .student-record-page .profile-card { display: flex; flex-direction: column; align-items: stretch; }
+  .student-record-page .profile-card > * { grid-column: auto; }
+  .referral-filters, .report-filters { grid-template-columns: minmax(0, 1fr); }
+  .referral-fields, .referral-summary, .workspace-form-layout .form-side { padding: 20px; }
+  .referral-detail-main .form-actions, .appointment-editor .form-actions { flex-wrap: wrap; }
+  .report-privacy .button { min-width: 0; width: 100%; white-space: normal; }
+  .report-filter-actions { grid-column: 1; }
+}

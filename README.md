@@ -13,6 +13,10 @@ npm.cmd run dev
 
 Abra `http://localhost:5173`. O React/Vite atende a interface e o Express disponibiliza a API local em `http://localhost:3001/api`.
 
+Para executar a versão compilada, rode `npm.cmd run build` e depois `npm.cmd start`. A aplicação e a API ficam disponíveis em `http://localhost:3001`.
+
+Os testes de regressão são executados com `npm.cmd test`. Eles usam arquivos temporários separados e não alteram os registros locais do protótipo.
+
 ## Telas disponíveis
 
 - Visão geral com agenda do dia e encaminhamentos demonstrativos.
