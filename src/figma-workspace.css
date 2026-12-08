@@ -57,7 +57,7 @@
 .report-panel .bar-track i { border-radius: 4px; }
 .report-panel .bars { gap: 18px; }
 .report-referral-count { padding: 20px; border-color: #7d94b2; margin-top: 20px; }
-.report-referral-count > strong, .report-referral-count > span { display: none; }
+.report-referral-count > strong, .report-referral-count > span { display: block; }
 .report-referral-count > small { color: #465568; font-size: 12px; }
 .report-privacy p { margin: 0 0 8px; }
 .report-privacy .button { min-width: 320px; }

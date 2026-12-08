@@ -53,7 +53,7 @@ function validate(input) {
   return { values: Object.fromEntries(fields.map((field) => [field, values[field]])) };
 }
 
-export function registerInformatives(app, { readDb, writeDb, id, audit = () => {} }) {
+export function registerInformatives(app, { readDb, writeDb, id, audit = () => {}, actor = () => null, now = () => new Date() }) {
   function publications(db) {
     if (!Array.isArray(db.informatives)) {
       db.informatives = seedPublications();
@@ -61,12 +61,24 @@ export function registerInformatives(app, { readDb, writeDb, id, audit = () => {
     }
     return db.informatives;
   }
-  const entry = (action, detail, notification) => ({ id: id('ih'), action, detail, responsible: 'Equipe NAE', at: new Date().toISOString(), notification, result: 'Salvo localmente · sem envio externo' });
-  app.get('/api/informatives', (_req, res) => {
+  const externalProfile = (req) => ['Aluno', 'Professor', 'Coordenador'].includes(req.user?.profile);
+  function visiblePublication(item, profile) {
+    if (profile === 'Coordenador' || item.status !== 'Publicado') return false;
+    if (profile === 'Professor' && item.audience !== 'Alunos e professores') return false;
+    if (profile === 'Aluno' && !audiences.has(item.audience)) return false;
+    const current = now().getTime();
+    const start = new Date(`${item.publishStart}:00-03:00`).getTime();
+    const end = item.publishEnd ? new Date(`${item.publishEnd}:00-03:00`).getTime() : Infinity;
+    return Number.isFinite(start) && current >= start && current < end;
+  }
+  const entry = (action, detail, notification) => ({ id: id('ih'), action, detail, responsible: actor()?.name || 'Equipe NAE', responsibleId: actor()?.id || '', at: now().toISOString(), notification, result: 'Salvo localmente · sem envio externo' });
+  app.get('/api/informatives', (req, res) => {
     const db = readDb();
-    res.json(publications(db));
+    const items = publications(db);
+    res.json(externalProfile(req) ? items.filter((item) => visiblePublication(item, req.user.profile)).map((item) => ({ id: item.id, ...Object.fromEntries(fields.map((field) => [field, item[field]])) })) : items);
   });
   app.get('/api/informatives/:id/history', (req, res) => {
+    if (externalProfile(req)) return res.status(403).json({ error: 'O histórico de publicação é restrito à gestão dos informativos.' });
     const db = readDb();
     const item = publications(db).find((publication) => publication.id === req.params.id);
     if (!item) return res.status(404).json({ error: 'Informativo não encontrado.' });
@@ -77,7 +89,7 @@ export function registerInformatives(app, { readDb, writeDb, id, audit = () => {
     if (error) return res.status(400).json({ error });
     const db = readDb();
     const records = publications(db);
-    const at = new Date().toISOString();
+    const at = now().toISOString();
     const item = { id: id('info'), ...values, createdAt: at, updatedAt: at, history: [entry('Criou', `Informativo salvo como ${values.status.toLocaleLowerCase('pt-BR')}.`, values.notification)] };
     records.unshift(item);
     audit(db, { type: 'Criação', action: `Criou o informativo “${item.title}”`, resource: item.id.toUpperCase(), area: 'Informativos' });
@@ -92,7 +104,7 @@ export function registerInformatives(app, { readDb, writeDb, id, audit = () => {
     if (error) return res.status(400).json({ error });
     const action = values.status === item.status ? 'Editou' : ({ Rascunho: 'Salvou rascunho', Agendado: 'Agendou', Publicado: 'Publicou', Encerrado: 'Encerrou', Retirado: 'Retirou publicação' })[values.status];
     const changedFields = [...new Set(fields.filter((key) => String(values[key] ?? '') !== String(item[key] ?? '')).map((key) => fieldLabels[key]))];
-    Object.assign(item, values, { updatedAt: new Date().toISOString(), history: [entry(action, values.status === 'Rascunho' ? 'Conteúdo salvo sem publicação.' : `Situação atualizada: ${values.status}.`, values.notification), ...(item.history || [])] });
+    Object.assign(item, values, { updatedAt: now().toISOString(), history: [entry(action, values.status === 'Rascunho' ? 'Conteúdo salvo sem publicação.' : `Situação atualizada: ${values.status}.`, values.notification), ...(item.history || [])] });
     const auditAction = ({ 'Retirou publicação': 'Retirou a publicação de', 'Salvou rascunho': 'Salvou como rascunho' })[action] || action;
     audit(db, { type: 'Alteração', action: `${auditAction} o informativo “${item.title}”`.replace('de o informativo', 'do informativo'), resource: item.id.toUpperCase(), area: 'Informativos', changes: changedFields });
     writeDb(db); res.json(item);

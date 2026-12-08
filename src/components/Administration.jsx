@@ -1,163 +1,121 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, CircleHelp, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, RefreshCw, Search, ShieldCheck } from 'lucide-react';
 import Modal from './Modal.jsx';
+import { HelpButton } from './Help.jsx';
+import { api } from '../lib/api.js';
+import { allowedProfilePermissions, permissionGroups, profileOptions } from '../lib/permissions.js';
 
-const demoDescription = 'Sem criação real de conta, gravação, autenticação ou envio. E-mail, WhatsApp e sistemas institucionais não integrados.';
-const users = [
-  { id: 'user-1', name: 'Usuário NAE 01', profile: 'NAE', status: 'Não integrado', scope: 'Consultar e editar • REG-001', scopeFilter: 'Individual' },
-  { id: 'user-2', name: 'Usuário 02', profile: 'Institucional', status: 'Não integrado', scope: 'Sem autorização para registros restritos', scopeFilter: 'Sem autorização' },
-];
-const permissions = [
-  ['Aluno', 'Próprio cadastro', 'Próprio', '—', '—', '—', '—', '—'],
-  ['Professor', 'Encaminhamentos vinculados', 'Escopo¹', 'Escopo¹', 'Escopo¹', '—', '—', '—'],
-  ['Equipe NAE', 'Registros restritos', 'Individual¹', 'Individual¹', 'Individual¹', '—', '—', '—'],
-  ['Coordenador', 'Encaminhamentos autorizados', 'Escopo¹', '—', 'Escopo¹', '—', '—', '—'],
-  ['Aprovador', 'Solicitações de usuários', 'Própria²', '—', '—', 'Própria²', '—', '—'],
-  ['Administrador', 'Contas, perfis e configurações', 'Própria²', 'Própria²', 'Própria²', '—', 'Própria²', '—'],
-  ['Auditor', 'Histórico de eventos', 'Própria²', '—', '—', '—', '—', 'Própria²'],
-];
-
-function Heading({ crumb, title, subtitle, onHome }) {
-  return <header className="administration-heading"><nav aria-label="Caminho da página"><span>NAE / </span>{onHome ? <button type="button" onClick={onHome}>Administração</button> : <span>{crumb === 'Auditoria' ? 'Auditoria' : 'Administração'}</span>}{crumb && !['Administração', 'Auditoria'].includes(crumb) && <span> / {crumb}</span>}</nav><h1>{title}</h1><p>{subtitle}</p></header>;
+const eventMoment = (value) => value ? new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' }).format(new Date(value)) : '—';
+function Heading({ title, subtitle }) {
+  return <header className="administration-heading"><nav aria-label="Caminho da página">NAE / {title}</nav><h1>{title}</h1><p>{subtitle}</p></header>;
 }
-function InfoButton({ children, onClick }) { return <button type="button" className="button outline administration-info-button" onClick={onClick}><CircleHelp size={14}/>{children}</button>; }
-function DemoBanner() { return <div className="administration-banner"><strong>Demonstração visual • dados fictícios</strong><p>{demoDescription}</p></div>; }
-function Notice({ title, children, amber = false, border = false, icon = false }) { return <section className={`administration-banner ${amber ? 'is-amber' : ''} ${border ? 'is-bordered' : ''}`}>{icon && <ShieldCheck size={20}/>}<div><strong>{title}</strong>{children}</div></section>; }
-function Fact({ label, children }) { return <div className="administration-fact"><span>{label}</span><strong>{children}</strong></div>; }
-function InfoDialog({ info, onClose }) { return info && <Modal title={info.title} onClose={onClose}><div className="administration-modal-copy">{info.paragraphs.map((paragraph, index) => <p key={index}>{paragraph}</p>)}<button className="button outline" onClick={onClose}>Entendi</button></div></Modal>; }
+function PermissionFields({ values, onChange, disabled, profile }) {
+  const toggle = (permission) => {
+    const next = values.includes(permission) ? values.filter((value) => value !== permission) : [...values, permission];
+    onChange(next);
+  };
+  const allowed = allowedProfilePermissions(profile);
+  return <div className="privilege-groups">{permissionGroups.map(([name, options]) => [name, options.filter(([permission]) => allowed.includes(permission))]).filter(([, options]) => options.length).map(([name, options]) => <fieldset key={name}><legend>{name}</legend>{options.map(([permission, label]) => <label className="privilege-option" key={permission}><input type="checkbox" disabled={disabled} checked={values.includes(permission)} onChange={() => toggle(permission)} /><span>{label}</span></label>)}</fieldset>)}</div>;
+}
 
-export function AdminPage({ onNotify }) {
-  const [view, setView] = useState('list');
-  const [focus, setFocus] = useState('matrix');
-  const [draft, setDraft] = useState({ query: '', profile: '', status: '', scope: '' });
-  const [filters, setFilters] = useState(draft);
-  const [info, setInfo] = useState(null);
-  const [suspended, setSuspended] = useState(false);
-  const [decision, setDecision] = useState('');
-  const [proposal, setProposal] = useState({ profile: 'Aluno • escopo próprio', binding: '', reason: '', authorizer: 'Marina Costa • autoridade a validar' });
+export function AdminPage({ onNotify, currentUser, onUserChanged }) {
+  const [users, setUsers] = useState([]);
+  const [requests, setRequests] = useState([]);
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState('');
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [editor, setEditor] = useState(null);
+  const [draft, setDraft] = useState({ profile: 'Equipe NAE', permissions: [], reason: '', bindingConfirmed: false });
   const [confirm, setConfirm] = useState('');
-  useEffect(() => { window.scrollTo({ top: 0 }); }, [view]);
-  useEffect(() => { if (view === 'profiles' && focus !== 'matrix') document.getElementById(`administration-${focus}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, [view, focus]);
-  const showInfo = (title, ...paragraphs) => setInfo({ title, paragraphs });
-  const navigate = (next, target = 'matrix') => { setFocus(target); setView(next); setError(''); };
+  const [busy, setBusy] = useState(false);
+  const [editorError, setEditorError] = useState('');
+
+  const load = async (signal) => {
+    const [accounts, incoming] = await Promise.all([api('/api/admin/users', { signal }), api('/api/admin/access-requests', { signal })]);
+    if (!signal?.aborted) { setUsers(accounts); setRequests(incoming); setError(''); }
+  };
+  useEffect(() => {
+    const controller = new AbortController();
+    load(controller.signal).catch((cause) => { if (!controller.signal.aborted) setError(cause.message); }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, []);
+  const visible = users.filter((user) => (!filter || user.status === filter) && `${user.name} ${user.email} ${user.profile}`.toLocaleLowerCase('pt-BR').includes(query.trim().toLocaleLowerCase('pt-BR')));
+  const pending = requests.filter((request) => request.status === 'Pendente');
+  const edit = (item, kind) => {
+    setEditor({ ...item, kind });
+    setDraft({ profile: kind === 'request' ? 'Equipe NAE' : item.profile, permissions: kind === 'request' ? [] : item.permissions || [], reason: '', bindingConfirmed: false });
+    setEditorError(''); setConfirm('');
+  };
   const update = (key, value) => setDraft((current) => ({ ...current, [key]: value }));
-  const displayedUsers = users.map((user) => user.id === 'user-2' && suspended ? { ...user, status: 'Suspenso • exemplo' } : user).filter((user) => (!filters.query || user.name.toLocaleLowerCase('pt-BR').includes(filters.query.trim().toLocaleLowerCase('pt-BR'))) && (!filters.profile || user.profile === filters.profile) && (!filters.status || user.status === filters.status) && (!filters.scope || user.scopeFilter === filters.scope));
-  const requestConfirmation = (result) => {
-    if (!proposal.reason.trim()) { setError('Preencha a justificativa da decisão antes de confirmar o exemplo.'); return; }
-    if (!proposal.authorizer.trim()) { setError('Informe o responsável autorizado no cenário de exemplo.'); return; }
-    if (result === 'approval' && proposal.binding !== 'confirmed') { setError('A aprovação de exemplo exige a conferência do vínculo.'); return; }
-    setError(''); setConfirm(result);
+  const askConfirmation = (action) => {
+    if (!draft.reason.trim()) { setEditorError('Informe a justificativa antes de confirmar.'); return; }
+    if (action === 'approve' && !draft.bindingConfirmed) { setEditorError('Confirme a conferência do vínculo institucional.'); return; }
+    setEditorError(''); setConfirm(action);
   };
-  const confirmDecision = () => {
-    const result = confirm === 'approval' ? 'Aprovada • exemplo' : 'Recusada • exemplo';
-    setDecision(result); setConfirm('');
-    onNotify?.('Decisão simulada nesta sessão. Nenhuma conta, autorização ou acesso real foi alterado.');
+  const save = async () => {
+    if (busy || !editor || !confirm) return;
+    setBusy(true); setEditorError('');
+    try {
+      const body = { ...draft, ...(editor.kind === 'request' ? { decision: confirm } : { status: confirm === 'revoke' ? 'Revogado' : confirm === 'reactivate' ? 'Ativo' : editor.status }) };
+      const result = await api(editor.kind === 'request' ? `/api/admin/access-requests/${editor.id}` : `/api/admin/users/${editor.id}`, { method: 'PATCH', body: JSON.stringify(body) });
+      if (editor.id === currentUser?.id) onUserChanged?.(result.user || result);
+      setEditor(null); setConfirm('');
+      try { await load(); } catch (cause) { setError(`A alteração foi salva. Não foi possível atualizar a lista: ${cause.message}`); }
+      onNotify?.(confirm === 'revoke' ? `Conta revogada e sessões da conta encerradas.${currentUser?.demo ? ' O acesso de demonstração continua aberto.' : ''}` : 'Alteração salva e registrada na Auditoria.');
+    } catch (cause) { setEditorError(cause.message); }
+    finally { setBusy(false); }
   };
-  const privacyInfo = () => showInfo('Privacidade e acesso docente', 'Vínculo institucional e perfil não concedem acesso automático a registros restritos.', 'Professores recebem somente orientações pedagógicas autorizadas, sem laudos, diagnósticos, CID ou histórico restrito. Cada recurso e finalidade exigem autorização própria.');
 
-  return <div className="administration-workspace">
-    {view === 'list' && <>
-      <Heading crumb="Administração" title="Administração de usuários" subtitle="Usuários fictícios • contas não integradas."/>
-      <Notice title="Acesso restrito por usuário e finalidade" icon><InfoButton onClick={() => showInfo('Autorizações e perfis', 'A categoria de usuário não libera acesso automaticamente. Cada concessão depende de recurso, ação, finalidade e responsabilidade autorizadora.', 'Gerenciar contas não permite consultar registros restritos nem a Auditoria. Essas áreas exigem autorização própria.')}>Autorizações e perfis</InfoButton></Notice>
-      <section className="panel administration-panel administration-users"><h2>Usuários e autorizações</h2><p>Gerenciar contas não libera registros restritos nem Auditoria. Cada área exige autorização própria.</p>
-        <form className="administration-user-filters" onSubmit={(event) => { event.preventDefault(); setFilters(draft); }}><label className="field">Buscar usuário<input value={draft.query} onChange={(event) => update('query', event.target.value)} placeholder="Nome do usuário"/></label><label className="field">Perfil<select value={draft.profile} onChange={(event) => update('profile', event.target.value)}><option value="">Todos os perfis</option><option>NAE</option><option>Institucional</option></select></label><label className="field">Status<select value={draft.status} onChange={(event) => update('status', event.target.value)}><option value="">Todos os status</option><option>Não integrado</option>{suspended && <option>Suspenso • exemplo</option>}</select></label><label className="field">Escopo<select value={draft.scope} onChange={(event) => update('scope', event.target.value)}><option value="">Todos os escopos</option><option>Individual</option><option>Sem autorização</option></select></label><button className="button administration-muted-button">Aplicar filtros</button></form>
-        <InfoButton onClick={() => showInfo('Sobre busca, filtros e ações', 'A pesquisa e os filtros consultam apenas os usuários fictícios exibidos nesta página.', 'Revisar perfil abre a proposta de autorização individual. A suspensão é uma simulação local e não afeta nenhuma conta institucional.')}>Sobre busca, filtros e ações</InfoButton>
-        <div className="table-wrap"><table><thead><tr><th>Usuário</th><th>Vínculo / perfil</th><th>Status da conta</th><th>Escopo</th><th>Ação</th></tr></thead><tbody>{displayedUsers.map((user) => <tr key={user.id}><td>{user.name}</td><td>{user.profile}</td><td><span className={`administration-badge ${user.id === 'user-2' ? 'is-amber' : ''}`}>{user.status}</span></td><td>{user.scope}</td><td>{user.id === 'user-1' ? <button className="button administration-muted-button" onClick={() => navigate('review')}>Revisar perfil</button> : <button className="button administration-muted-button" onClick={() => setConfirm('suspend')}>{suspended ? 'Reativar • exemplo' : 'Suspender • exemplo'}</button>}</td></tr>)}</tbody></table></div>{!displayedUsers.length && <p className="administration-empty" role="status">Nenhum usuário fictício corresponde aos filtros.</p>}<small>{displayedUsers.length} usuários fictícios • sem identificação real de estudantes.</small>
-      </section>
-      <section className="panel administration-panel"><h2>Solicitações pendentes</h2><p>Aprovação obrigatória antes da liberação de acesso. A categoria solicitada não concede perfil nem acesso automaticamente.</p><div className="table-wrap"><table><thead><tr><th>Categoria solicitada</th><th>Identificação</th><th>Data</th><th>Status</th><th>Ação</th></tr></thead><tbody><tr><td>Aluna<small className="administration-cell-small">Categoria declarada na solicitação</small></td><td>Ana Souza<small className="administration-cell-small">ana.souza@instituicao.edu.br<br/>SOL-0042</small></td><td>06/11/2026 09:10</td><td><span className={`administration-badge ${decision.startsWith('Aprovada') ? '' : 'is-amber'}`}>{decision || 'Pendente'}</span></td><td><button className="button outline" onClick={() => navigate('request')}>Analisar</button></td></tr></tbody></table></div><small>Somente um responsável autorizado pode aprovar. Enquanto pendente, o acesso permanece bloqueado.</small></section>
-      <section className="panel administration-panel"><h2>Perfis, permissões e configurações administrativas</h2><p>Acesso identificável para revisão, escopo mínimo e privilégio necessário. Auditoria permanece com autorização própria.</p><div className="administration-two-columns administration-options"><div><strong>Perfis e permissões</strong><p>Consultar perfis, revisar escopos e validar privilégios antes da liberação.</p><button className="button outline" onClick={() => navigate('profiles')}>Consultar perfis</button><button className="button outline" onClick={() => navigate('profiles')}>Revisar permissões</button></div><div><strong>Configurações administrativas</strong><p>Parâmetros de acesso, notificações e regras de privilégio para a Administração.</p><button className="button outline" onClick={() => navigate('profiles', 'integrations')}>Configurações</button><button className="button outline" onClick={() => navigate('profiles', 'rules')}>Regras de privilégio</button></div></div><small>Auditoria permanece com autorização própria e é usada apenas para histórico.</small></section>
-      <Notice title="Vínculo não substitui autorização" icon><InfoButton onClick={privacyInfo}>Privacidade e acesso docente</InfoButton></Notice><InfoButton onClick={() => showInfo('Perfil e conta', 'Os usuários mostrados são exemplos fictícios, sem autenticação ou integração institucional.', 'A troca de perfil visual não cria conta nem amplia permissões.')}>Perfil e conta</InfoButton>
-    </>}
-
-    {view === 'review' && <>
-      <Heading crumb="Autorizações / REG-001" title="Revisão de autorização individual" subtitle="Administração / Autorizações / REG-001" onHome={() => navigate('list')}/>
-      <Notice title="Revisão individual • acesso mínimo necessário" icon><p>Revise ações e finalidade de Usuário NAE 01 em REG-001. Perfil não concede acesso.</p></Notice>
-      <div className="administration-review-columns"><section className="panel administration-panel"><h2>Autorização fictícia • exemplo preenchido</h2><span className="administration-badge">Individual • dados exemplificativos</span><p>Apenas o ID do registro, sem estudante ou conteúdo restrito.</p><Fact label="Usuário">Usuário NAE 01</Fact><Fact label="Recurso / escopo em revisão">Registro REG-001</Fact><Fact label="Ações autorizadas">Consultar e editar</Fact><Fact label="Finalidade">Acompanhamento individual</Fact><Fact label="Responsável autorizador no exemplo">Autoridade institucional a validar</Fact><Fact label="Vigência no exemplo">01/10/2026 a 31/12/2026</Fact><small>Autoridade e vigência a validar. Datas fictícias.</small></section>
-      <section className="panel administration-panel administration-review-form"><h2>Revisão proposta</h2><p>Proposta de revisão, sem concessão ou ampliação automática de acesso.</p>{[['Usuário', 'Usuário NAE 01'], ['Recurso / escopo', 'REG-001'], ['Ações autorizadas', 'Consultar e editar'], ['Finalidade', 'Acompanhamento individual'], ['Responsável autorizador', 'A validar institucionalmente'], ['Vigência', '01/10/2026 a 31/12/2026']].map(([label, value]) => <label className="field" key={label}>{label}<input readOnly value={value}/></label>)}<Fact label="Outros escopos, autoridade e processo aplicável">A validar</Fact><small>Validar processo, autoridade e prazos com a instituição.</small></section></div>
-      <section className="panel administration-panel"><h2>Resumo da revisão</h2><div className="administration-summary"><strong>Usuário NAE 01 • REG-001 • consultar e editar</strong><p>Finalidade: acompanhamento individual. Autoridade e vigência a validar.</p></div><p>Salvar e revogar indisponíveis. Nenhuma autorização é alterada no protótipo.</p><div className="administration-two-columns"><button className="button administration-muted-button" disabled>Salvar • indisponível</button><button className="button administration-muted-button" disabled>Revogar • indisponível</button></div></section><button className="button outline administration-back" onClick={() => navigate('list')}><ArrowLeft size={16}/>Voltar à Administração</button>
-    </>}
-
-    {view === 'request' && <>
-      <Heading crumb="Solicitações / SOL-0042" title="Analisar solicitação SOL-0042" subtitle="Conferência do vínculo, proposta de acesso mínimo e decisão por responsável autorizado." onHome={() => navigate('list')}/><DemoBanner/>
-      <div className="administration-request-columns"><section className="panel administration-panel"><h2>Dados da solicitante</h2><span className="administration-badge is-amber">{decision || 'Pendente • acesso bloqueado'}</span><Fact label="Nome completo">Ana Souza</Fact><Fact label="Categoria declarada • somente leitura">Aluna</Fact><Fact label="E-mail institucional">ana.souza@instituicao.edu.br</Fact><Fact label="Telefone">(79) 90000-0042</Fact><div className="administration-two-columns"><Fact label="Matrícula">20260042</Fact><Fact label="Curso">Psicologia</Fact></div><Fact label="Solicitada em">06/11/2026 09:10</Fact><Notice title="Vínculo a conferir" amber><p>Conferir matrícula, curso e e-mail na fonte institucional autorizada. Nenhuma consulta integrada foi realizada.</p></Notice></section>
-      <section className="panel administration-panel administration-request-form"><h2>Perfil e permissões propostos</h2><p>Preenchimento pelo aprovador; não é uma nova escolha de categoria.</p><div className="administration-two-columns"><label className="field">Perfil proposto<input readOnly value={proposal.profile}/></label><label className="field">Conferência do vínculo *<select value={proposal.binding} onChange={(event) => setProposal((current) => ({ ...current, binding: event.target.value }))}><option value="">Pendente de conferência</option><option value="confirmed">Conferido • exemplo</option><option value="unconfirmed">Não confirmado • exemplo</option></select></label></div><Notice title="Permissões propostas • mínimo privilégio"><p>Consultar os próprios dados de cadastro. Sem criar ou editar registros restritos; sem aprovar usuários, administrar ou auditar. Aluno nunca recebe permissões administrativas pela categoria.</p></Notice><label className="field">Justificativa da decisão *<input value={proposal.reason} onChange={(event) => setProposal((current) => ({ ...current, reason: event.target.value }))} maxLength="600" placeholder="Preencher após conferir o vínculo e o escopo."/></label><label className="field">Responsável autorizado *<input value={proposal.authorizer} onChange={(event) => setProposal((current) => ({ ...current, authorizer: event.target.value }))} maxLength="120"/></label><small>Registros restritos e Auditoria exigem autorizações específicas, independentes da gestão de contas. Validar a autoridade do responsável antes de concluir.</small>{error && <p className="administration-inline-error" role="alert">{error}</p>}{decision && <p className="administration-decision" role="status">{decision}. Simulação local, sem concessão de acesso real.</p>}<div className="administration-two-columns"><button className="button primary" onClick={() => requestConfirmation('approval')}>Aprovar solicitação</button><button className="button outline" onClick={() => requestConfirmation('rejection')}>Recusar solicitação</button></div><small>Ações ilustrativas. Antes da conclusão: exigir vínculo conferido, justificativa, autoridade válida e confirmação. Até lá, o acesso permanece bloqueado.</small></section></div>
-      <section className="panel administration-panel"><h2>Confirmação e registro da decisão • estados projetados</h2><small>Alternativas ilustrativas, não decisões realizadas. Confirmar deve registrar responsável, data, resultado, justificativa e permissões finais.</small><div className="administration-two-columns administration-confirm-examples"><div><strong>Confirmar aprovação de SOL-0042?</strong><p>Ana Souza • perfil Aluno, somente dados próprios. Sem acessos administrativos ou restritos.</p><p>Registro projetado: Marina Costa • 06/11/2026 10:00 • Aprovada. Motivo: vínculo conferido. Liberação apenas após conclusão aprovada.</p><button className="button outline" onClick={() => requestConfirmation('approval')}>Confirmar aprovação • exemplo</button></div><div><strong>Confirmar recusa de SOL-0042?</strong><p>Justificativa obrigatória: vínculo institucional não confirmado no exemplo.</p><p>Registro projetado: Marina Costa • 06/11/2026 10:00 • Recusada. Acesso permanece bloqueado; sem concessão de perfil.</p><button className="button outline" onClick={() => requestConfirmation('rejection')}>Confirmar recusa • exemplo</button></div></div></section><Notice title="Autorização insuficiente • estado alternativo" amber><p>Sem autorização própria para aprovar usuários, a decisão não deve ser concluída e os dados não autorizados devem permanecer ocultos. Bloqueio ilustrativo; validação e registro dependem de implementação.</p></Notice><button className="button outline administration-back" onClick={() => navigate('list')}><ArrowLeft size={16}/>Voltar às solicitações</button>
-    </>}
-
-    {view === 'profiles' && <>
-      <Heading crumb="Perfis e configurações" title="Perfis, permissões e configurações" subtitle="Revisão de acessos por perfil e por recurso • proposta visual, sem alteração de permissões." onHome={() => navigate('list')}/><DemoBanner/>
-      <section className="panel administration-panel" id="administration-matrix"><h2>Revisão de acessos • matriz proposta</h2><p>Categoria não concede privilégios. Cada ação exige finalidade, escopo mínimo e autorização própria; os perfis abaixo não representam concessões vigentes.</p><div className="table-wrap administration-permissions"><table><thead><tr>{['Perfil', 'Recurso / escopo', 'Consultar', 'Criar', 'Editar', 'Aprovar usuários', 'Administrar', 'Auditar'].map((label) => <th key={label}>{label}</th>)}</tr></thead><tbody>{permissions.map((row) => <tr key={row[0]}>{row.map((value, index) => <td key={index}>{value}</td>)}</tr>)}</tbody></table></div><small>— Não proposto. Próprio: apenas o cadastro do titular. ¹ Exige autorização específica por recurso; nunca inclui todos os registros. ² Exige autorização própria para a função indicada, não derivada do vínculo acadêmico.</small><Notice title="Separação de responsabilidades"><p>Administrar contas não autoriza aprovar usuários, consultar registros restritos ou auditar. Não há edição ou exclusão de eventos. Aluno não recebe privilégios administrativos pela categoria.</p></Notice></section>
-      <div className="administration-two-columns"><section className="panel administration-panel" id="administration-rules"><h2>Regras administrativas propostas</h2><Fact label="Revisão de cadastros">Obrigatória antes de qualquer liberação</Fact><Fact label="Responsável autorizado">Designação e autoridade a validar pela instituição</Fact><Fact label="Concessão de privilégios">Escopo mínimo, finalidade e justificativa obrigatórios</Fact><small>Confirmar a identidade e a autoridade do aprovador. Revisões futuras devem registrar autor, data, motivo e escopo; processo institucional ainda a validar.</small><button className="button administration-muted-button" disabled>Salvar revisão • indisponível</button></section><section className="panel administration-panel" id="administration-integrations"><h2>Integrações e parâmetros</h2><span className="administration-badge is-amber">Indisponíveis nesta demonstração</span><Fact label="E-mail e WhatsApp">Sem conexão e sem envio de notificações</Fact><Fact label="Sistemas institucionais / autenticação">Sem integração; vínculo não verificado automaticamente</Fact><p>Domínios aceitos, prazos, vigência e responsáveis precisam de validação institucional. Nenhum parâmetro está homologado nesta proposta.</p></section></div><Notice title="Mínimo privilégio e proteção previstos"><p>Revisar cada concessão antes de liberar o acesso. Controles de autorização, bloqueio e registro dependem de implementação; esta interface não aplica segurança técnica real.</p></Notice><button className="button outline administration-back" onClick={() => navigate('list')}><ArrowLeft size={16}/>Voltar à Administração</button>
-    </>}
-
-    <InfoDialog info={info} onClose={() => setInfo(null)}/>
-    {confirm && <Modal title={confirm === 'suspend' ? `${suspended ? 'Reativar' : 'Suspender'} conta • exemplo` : `Confirmar ${confirm === 'approval' ? 'aprovação' : 'recusa'} de SOL-0042?`} onClose={() => setConfirm('')}><div className="administration-modal-copy"><p>Esta ação altera apenas o cenário fictício desta sessão. Nenhuma conta institucional ou autorização real será alterada.</p>{confirm !== 'suspend' && <><Fact label="Solicitante">Ana Souza • SOL-0042</Fact><Fact label="Justificativa">{proposal.reason}</Fact><Fact label="Responsável no exemplo">{proposal.authorizer}</Fact></>}<div className="administration-two-columns"><button className="button outline" onClick={() => setConfirm('')}>Cancelar</button><button className="button primary" onClick={() => { if (confirm === 'suspend') { setSuspended((current) => !current); setConfirm(''); onNotify?.('Estado fictício alterado nesta sessão. Nenhuma conta institucional foi modificada.'); } else confirmDecision(); }}>Confirmar • exemplo</button></div></div></Modal>}
+  return <div className="administration-workspace access-management">
+    <Heading title="Administração de usuários" subtitle="Analise solicitações, gerencie privilégios e revogue acessos." />
+    <div className="administration-toolbar"><HelpButton topic="acesso">Ajuda sobre autorizações</HelpButton><button className="button outline" disabled={busy} onClick={() => { setLoading(true); load().catch((cause) => setError(cause.message)).finally(() => setLoading(false)); }}><RefreshCw size={15} />Atualizar</button></div>
+    {error && <p className="form-error" role="alert">{error}</p>}
+    {loading && <p role="status">Carregando contas…</p>}
+    <div className="metric-grid administration-metrics"><div className="metric-card"><div><span>Acessos ativos</span><strong>{users.filter((user) => user.status === 'Ativo').length}</strong></div><ShieldCheck size={22} /></div><div className="metric-card"><div><span>Solicitações pendentes</span><strong>{pending.length}</strong></div><Search size={22} /></div><div className="metric-card"><div><span>Acessos revogados</span><strong>{users.filter((user) => user.status === 'Revogado').length}</strong></div></div></div>
+    <section className="panel administration-panel administration-requests"><h2>Solicitações de cadastro</h2>
+      {pending.length ? <div className="table-wrap"><table><thead><tr><th>Solicitante</th><th>Categoria declarada</th><th>Recebida em</th><th>Ação</th></tr></thead><tbody>{pending.map((request) => <tr key={request.id}><td><strong>{request.name}</strong><small className="administration-cell-small">{request.email}</small></td><td>{request.category}</td><td>{eventMoment(request.createdAt)}</td><td><button className="button outline" onClick={() => edit(request, 'request')}>Analisar solicitação</button></td></tr>)}</tbody></table></div> : !loading && <p className="administration-empty">Nenhuma solicitação pendente.</p>}
+    </section>
+    <section className="panel administration-panel administration-users"><h2>Usuários e privilégios</h2>
+      <div className="administration-user-filters"><label className="field">Buscar usuário<input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Nome, e-mail ou perfil" /></label><label className="field">Situação<select value={filter} onChange={(event) => setFilter(event.target.value)}><option value="">Todas</option><option>Ativo</option><option>Revogado</option></select></label></div>
+      <div className="table-wrap"><table><thead><tr><th>Usuário</th><th>Perfil</th><th>Situação</th><th>Privilégios</th><th>Ação</th></tr></thead><tbody>{visible.map((user) => <tr key={user.id}><td><strong>{user.name}</strong><small className="administration-cell-small">{user.email}</small></td><td>{user.profile}</td><td><span className={`administration-badge ${user.status === 'Revogado' ? 'is-amber' : ''}`}>{user.status}</span></td><td>{user.permissions?.length || 0} permissões</td><td><button className="button outline" onClick={() => edit(user, 'user')}>Gerenciar privilégios</button></td></tr>)}</tbody></table></div>
+      {!visible.length && !loading && <p className="administration-empty">Nenhum usuário encontrado.</p>}
+    </section>
+    {requests.some((item) => item.status !== 'Pendente') && <section className="panel administration-panel"><h2>Solicitações analisadas</h2><div className="table-wrap"><table><thead><tr><th>Protocolo</th><th>Solicitante</th><th>Decisão</th></tr></thead><tbody>{requests.filter((item) => item.status !== 'Pendente').map((item) => <tr key={item.id}><td>{item.protocol || item.id}</td><td>{item.name}</td><td>{item.status}</td></tr>)}</tbody></table></div></section>}
+    {editor && <Modal title={editor.kind === 'request' ? 'Analisar solicitação de cadastro' : 'Gerenciar privilégios'} subtitle={`${editor.name} · ${editor.email}`} onClose={() => { if (!busy) setEditor(null); }}>
+      <div className="privilege-editor">
+        {editor.kind === 'request' && <><dl className="privilege-request-data"><div><dt>Identificação</dt><dd>{editor.identification}</dd></div><div><dt>Curso / setor</dt><dd>{editor.course}</dd></div><div><dt>Telefone</dt><dd>{editor.phone}</dd></div><div><dt>Categoria declarada</dt><dd>{editor.category}</dd></div></dl><label className="privilege-option"><input type="checkbox" disabled={busy || !!confirm} checked={draft.bindingConfirmed} onChange={(event) => update('bindingConfirmed', event.target.checked)} /><span>Conferi o vínculo institucional e a autorização para esta função.</span></label></>}
+        <label className="field">Perfil autorizado<select disabled={busy || !!confirm} value={draft.profile} onChange={(event) => { const profile = event.target.value; setDraft((current) => ({ ...current, profile, permissions: current.permissions.filter((permission) => allowedProfilePermissions(profile).includes(permission)) })); }}>{profileOptions.map((profile) => <option key={profile}>{profile}</option>)}</select></label>
+        <PermissionFields profile={draft.profile} values={draft.permissions} onChange={(values) => update('permissions', values)} disabled={busy || !!confirm} />
+        <label className="field">Justificativa *<textarea required rows={3} disabled={busy || !!confirm} maxLength={600} value={draft.reason} onChange={(event) => update('reason', event.target.value)} placeholder="Informe a finalidade e o motivo da decisão." /></label>
+        {editorError && <p className="form-error" role="alert">{editorError}</p>}
+        {confirm ? <section className="access-confirmation"><strong>{({ revoke: 'Confirmar revogação de acesso?', reactivate: 'Confirmar reativação de acesso?', approve: 'Confirmar aprovação de cadastro?', reject: 'Confirmar recusa da solicitação?', save: 'Confirmar alteração de privilégios?' })[confirm]}</strong><p>{confirm === 'revoke' ? `As sessões da conta serão encerradas e ela perderá o acesso no modo de contas aprovadas.${currentUser?.demo ? ' O acesso aberto de demonstração continuará disponível para testes.' : ''}` : 'A decisão, a justificativa e as permissões serão registradas na Auditoria.'}</p><div className="form-actions"><button className="button outline" disabled={busy} onClick={() => setConfirm('')}>Voltar à revisão</button><button className="button primary" disabled={busy} onClick={save}>{busy ? 'Salvando…' : 'Confirmar'}</button></div></section>
+          : <div className="form-actions"><button className="button outline" onClick={() => setEditor(null)}>Cancelar</button>{editor.kind === 'request' ? <><button className="button outline" onClick={() => askConfirmation('reject')}>Recusar solicitação</button><button className="button primary" onClick={() => askConfirmation('approve')}>Aprovar cadastro</button></> : <><button className="button outline danger" disabled={editor.id === currentUser?.id} onClick={() => askConfirmation(editor.status === 'Revogado' ? 'reactivate' : 'revoke')}>{editor.status === 'Revogado' ? 'Reativar acesso' : 'Revogar acesso'}</button><button className="button primary" onClick={() => askConfirmation('save')}>Salvar privilégios</button></>}</div>}
+      </div>
+    </Modal>}
   </div>;
 }
 
-const monthRange = () => {
-  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
-  const [year, month] = today.split('-').map(Number);
-  const last = new Date(Date.UTC(year, month, 0)).getUTCDate();
-  return `01/${String(month).padStart(2, '0')}/${year} a ${last}/${String(month).padStart(2, '0')}/${year}`;
-};
-const auditInitial = () => ({ query: '', period: monthRange(), action: '', result: '', user: '' });
-const eventDate = (at) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(at));
-const eventMoment = (at) => `${eventDate(at).split('-').reverse().join('/')} • ${new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' }).format(new Date(at))}`;
-const resultLabel = (entry) => entry.result === 'Recusado' ? 'Recusado • sem autorização' : `${entry.result} • exemplo`;
-const actionTypes = ['Consulta', 'Criação', 'Alteração', 'Acesso'];
-function auditRange(value) {
-  if (!value.trim()) return { start: '', end: '' };
-  const dates = value.trim().split(/\s+a\s+/i);
-  const parse = (date) => {
-    if (!/^\d{2}\/\d{2}\/\d{4}$/.test(date)) return '';
-    const result = date.split('/').reverse().join('-');
-    const parsed = new Date(`${result}T12:00:00Z`);
-    return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === result ? result : '';
-  };
-  const start = parse(dates[0]);
-  const end = parse(dates[1] || dates[0]);
-  return start && end && start <= end ? { start, end } : null;
-}
-
 export function AuditPage() {
-  const [entries, setEntries] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState('');
-  const [draft, setDraft] = useState(auditInitial);
-  const [filters, setFilters] = useState(auditInitial);
-  const [selected, setSelected] = useState(null);
+  const [events, setEvents] = useState([]);
+  const [query, setQuery] = useState('');
+  const [area, setArea] = useState('');
   const [error, setError] = useState('');
-  const [info, setInfo] = useState(null);
-  const update = (key, value) => setDraft((current) => ({ ...current, [key]: value }));
-  const load = () => fetch('/api/audit').then(async (response) => { const data = await response.json(); if (!response.ok) throw new Error(data.error); setEntries(data); setLoadError(''); }).catch((reason) => setLoadError(reason.message || 'Não foi possível carregar a auditoria.')).finally(() => setLoading(false));
-  useEffect(() => { load(); }, []);
-  useEffect(() => { window.scrollTo({ top: 0 }); }, [selected]);
-  const users = useMemo(() => [...new Set(entries.map((entry) => entry.user))].sort(), [entries]);
-  const filtered = useMemo(() => {
-    const range = auditRange(filters.period);
-    const query = filters.query.trim().toLocaleLowerCase('pt-BR');
-    return entries.filter((entry) => {
-      const date = eventDate(entry.at);
-      return (!query || `${entry.id} ${entry.user} ${entry.action} ${entry.resource} ${entry.result} ${entry.area}`.toLocaleLowerCase('pt-BR').includes(query)) && (!range?.start || date >= range.start) && (!range?.end || date <= range.end) && (!filters.action || entry.type === filters.action) && (!filters.result || entry.result === filters.result) && (!filters.user || entry.user === filters.user);
-    });
-  }, [entries, filters]);
-  const openPolicy = () => setInfo({ title: 'Política de histórico somente leitura e proteção', paragraphs: ['A Auditoria consulta metadados de eventos e exige autorização própria, independente da gestão de contas e do acesso aos registros.', 'O histórico não permite editar ou apagar eventos. Os valores de observações e outros conteúdos restritos permanecem ocultos, inclusive nas comparações antes e depois.', 'Nesta demonstração, as ações feitas na interface (agenda, estudantes, encaminhamentos, registros restritos e informativos) geram eventos locais. Integridade, retenção e controles técnicos dependem de implementação e validação institucional.'] });
-
+  const [loading, setLoading] = useState(true);
+  const [selected, setSelected] = useState(null);
+  const load = async (signal) => { const data = await api('/api/audit', { signal }); if (!signal?.aborted) { setEvents(data); setError(''); } };
+  useEffect(() => {
+    const controller = new AbortController();
+    load(controller.signal).catch((cause) => { if (!controller.signal.aborted) setError(cause.message); }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, []);
+  const visible = useMemo(() => events.filter((item) => (!area || item.area === area) && `${item.user} ${item.action} ${item.resource} ${item.result}`.toLocaleLowerCase('pt-BR').includes(query.toLocaleLowerCase('pt-BR'))), [events, query, area]);
   return <div className="administration-workspace audit-workspace">
-    {!selected ? <>
-      <Heading crumb="Auditoria" title="Auditoria de atividades" subtitle="Consulte quem realizou cada ação, quando e quais dados foram alterados."/>
-      <Notice title="Acesso específico à Auditoria" icon border><p>Auditoria exige autorização própria, independente de contas e registros. Sem conteúdo sensível de estudantes. A consulta histórica é somente leitura e não permite edição/exclusão de eventos.</p></Notice>
-      <section className="panel administration-panel audit-search-panel"><h2>Pesquisa e filtros da auditoria</h2><form onSubmit={(event) => { event.preventDefault(); if (!auditRange(draft.period)) { setError('Informe uma data ou intervalo válido: DD/MM/AAAA a DD/MM/AAAA.'); return; } setError(''); setFilters(draft); }}><div className="audit-search-fields"><label className="field">Pesquisa textual<textarea rows="3" value={draft.query} onChange={(event) => update('query', event.target.value)} placeholder="Pesquisar por usuário, ação, recurso ou resultado"/></label><label className="field">Período<input aria-label="Período da auditoria" value={draft.period} onChange={(event) => update('period', event.target.value)} placeholder="DD/MM/AAAA a DD/MM/AAAA"/></label><label className="field">Ação<select value={draft.action} onChange={(event) => update('action', event.target.value)}><option value="">Consulta, alteração, acesso</option>{actionTypes.map((type) => <option key={type}>{type}</option>)}</select></label><label className="field">Resultado<select value={draft.result} onChange={(event) => update('result', event.target.value)}><option value="">Sucesso, recusado, erro</option><option>Sucesso</option><option>Recusado</option><option>Erro</option></select></label><label className="field">Usuário<select value={draft.user} onChange={(event) => update('user', event.target.value)}><option value="">Selecione um usuário</option>{users.map((user) => <option key={user}>{user}</option>)}</select></label></div><div className="administration-two-columns"><button className="button administration-muted-button">Aplicar filtros</button><button type="button" className="button administration-muted-button" onClick={() => { const clear = { query: '', period: '', action: '', result: '', user: '' }; setDraft(clear); setFilters(clear); setError(''); }}>Limpar</button></div>{error && <p className="administration-inline-error" role="alert">{error}</p>}</form><small>Eventos gerados localmente pelas ações desta demonstração.</small></section>
-      <section className="panel administration-panel"><div className="administration-panel-heading"><h2>Histórico de ações • pesquisa e detalhes</h2><button type="button" className="button outline" onClick={() => { setLoading(true); load(); }}>Atualizar</button></div><p>Consulte os detalhes de cada ação; dados sensíveis permanecem ocultos.</p>{loadError && <p className="administration-inline-error" role="alert">{loadError}</p>}{loading ? <p role="status">Carregando eventos…</p> : <div className="table-wrap"><table className="audit-event-table"><thead><tr><th>Quem</th><th>Data e hora</th><th>O que foi alterado</th><th>ID do recurso</th><th>Detalhes</th></tr></thead><tbody>{filtered.map((entry) => <tr key={entry.id}><td>{entry.user}</td><td>{eventMoment(entry.at)}</td><td>{entry.action}<small className="administration-cell-small">{entry.area}</small></td><td>{entry.resource}</td><td><span className={`administration-badge ${entry.result === 'Recusado' ? 'is-amber' : ''}`}>{resultLabel(entry)}</span><button className="button outline" onClick={() => setSelected(entry)}>Ver detalhes</button></td></tr>)}</tbody></table></div>}{!loading && !filtered.length && <p className="administration-empty" role="status">Nenhum evento corresponde aos filtros selecionados.</p>}<small>{filtered.length} {filtered.length === 1 ? 'evento' : 'eventos'} • sem conteúdo sensível. O histórico é somente leitura e não permite edição/exclusão de eventos.</small></section>
-      <Notice title="Política de histórico somente leitura e proteção" icon border><InfoButton onClick={openPolicy}>Política de histórico somente leitura e proteção</InfoButton></Notice>
-    </> : <>
-      <Heading crumb={`Histórico de atividades / ${selected.id}`} title={`Detalhe do evento ${selected.id}`} subtitle="Consulta do evento • somente leitura, sem editar ou apagar."/><DemoBanner/>
-      <section className="panel administration-panel"><div className="administration-panel-heading"><h2>{selected.action}</h2><span className={`administration-badge ${selected.result === 'Recusado' ? 'is-amber' : ''}`}>{resultLabel(selected)}</span></div><div className="audit-event-facts"><Fact label="Quem realizou">{selected.user}</Fact><Fact label="Quando">{eventMoment(selected.at)}</Fact><Fact label="Ação">{selected.type}</Fact><Fact label="Recurso">{selected.resource}</Fact></div><small>Identificador {selected.id} • resultado registrado: {selected.result.toLocaleLowerCase('pt-BR')}. Nenhum conteúdo restrito é revelado.</small></section>
-      <section className="panel administration-panel"><h2>Campos alterados • antes e depois</h2>{selected.changes?.length ? <><div className="table-wrap"><table className="audit-changes-table"><thead><tr><th>Campo</th><th>Antes</th><th>Depois</th></tr></thead><tbody>{selected.changes.map((field) => <tr key={field}><td>{field}</td><td><small>Conteúdo anterior</small><strong>Conteúdo restrito oculto</strong></td><td><small>Conteúdo posterior</small><strong>Conteúdo restrito oculto</strong></td></tr>)}</tbody></table></div><small>O detalhe confirma quais campos foram alterados, sem expor os valores. A autorização para Auditoria não libera automaticamente o conteúdo do registro.</small></> : <p>{selected.type === 'Consulta' ? 'Consulta somente leitura, sem alteração de campos. O conteúdo do registro permanece oculto.' : selected.type === 'Acesso' ? 'Acesso recusado, sem alteração de campos. O recurso e seu conteúdo permanecem ocultos.' : 'Criação de registro, sem valores anteriores. O conteúdo permanece oculto na Auditoria.'}</p>}</section>
-      <div className="audit-detail-columns"><section className="panel administration-panel"><h2>Contexto e autorização</h2><Fact label="Área de origem">{selected.resource === 'Não exibido' ? 'Recurso não exibido' : `${selected.area} / ${selected.resource}`}</Fact><Fact label="Autorização no cenário fictício">{selected.result === 'Recusado' ? 'Sem autorização' : 'Equipe NAE • escopo do recurso'}</Fact><small>Finalidade: acompanhamento educacional. Consulta histórica exige autorização própria para Auditoria.</small></section><section className="panel administration-panel"><h2>Trilha do evento</h2><Fact label="Ação identificada">{eventMoment(selected.at)} • {selected.user}: {selected.action}.</Fact><Fact label="Resultado associado">{selected.result} • evento {selected.id}{selected.resource !== 'Não exibido' ? ` vinculado ao recurso ${selected.resource}` : ', sem exibição do recurso'}.</Fact><Fact label="Consulta protegida prevista">Metadados disponíveis; valores antes/depois ocultos.</Fact></section></div><Notice title="Política de histórico somente leitura e proteção prevista"><p>Não permitir edição ou exclusão dos eventos; restringir a consulta e preservar a trilha contra alterações indevidas. Autorização, integridade, retenção e controles técnicos dependem de implementação e validação institucional; não estão garantidos por esta demonstração.</p></Notice><button className="button outline administration-back" onClick={() => setSelected(null)}>Voltar ao histórico</button>
-    </>}
-    <InfoDialog info={info} onClose={() => setInfo(null)}/>
+    <Heading title="Auditoria" subtitle="Histórico de ações e decisões registradas no sistema." />
+    <div className="administration-toolbar"><HelpButton topic="auditoria">Ajuda sobre Auditoria</HelpButton><button className="button outline" onClick={() => load().catch((cause) => setError(cause.message))}><RefreshCw size={15} />Atualizar</button></div>
+    {error && <p className="form-error" role="alert">{error}</p>}
+    {loading && <p role="status">Carregando histórico…</p>}
+    {selected ? <><section className="panel administration-panel"><h2>{selected.action}</h2><dl className="privilege-request-data"><div><dt>Responsável</dt><dd>{selected.user}</dd></div><div><dt>Data e hora</dt><dd>{eventMoment(selected.at)}</dd></div><div><dt>Área / recurso</dt><dd>{selected.area} / {selected.resource}</dd></div><div><dt>Resultado</dt><dd>{selected.result}</dd></div></dl>{selected.reason && <p>Justificativa: {selected.reason}</p>}{selected.changes?.length > 0 && <p>Campos alterados: {selected.changes.join(', ')}.</p>}<small>Os valores e documentos de registros restritos não são exibidos na Auditoria.</small></section><button className="button outline administration-back" onClick={() => setSelected(null)}><ArrowLeft size={15} />Voltar ao histórico</button></>
+      : <section className="panel administration-panel"><h2>Histórico de eventos</h2><div className="administration-user-filters"><label className="field">Buscar evento<input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Usuário, ação ou recurso" /></label><label className="field">Área<select value={area} onChange={(event) => setArea(event.target.value)}><option value="">Todas as áreas</option>{[...new Set(events.map((item) => item.area))].map((value) => <option key={value}>{value}</option>)}</select></label></div><div className="table-wrap"><table><thead><tr><th>Data e hora</th><th>Responsável</th><th>Ação / recurso</th><th>Resultado</th><th>Detalhe</th></tr></thead><tbody>{visible.map((item) => <tr key={item.id}><td>{eventMoment(item.at)}</td><td>{item.user}</td><td>{item.action}<small className="administration-cell-small">{item.id} · {item.area}</small></td><td>{item.result}</td><td><button className="button outline" onClick={() => setSelected(item)}>Ver evento</button></td></tr>)}</tbody></table></div>{!visible.length && !loading && <p className="administration-empty">Nenhum evento encontrado.</p>}</section>}
   </div>;
 }

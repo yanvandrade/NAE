@@ -3,3 +3,5 @@ dist/
 server/data.json
 npm-debug.log*
 server/*.bak
+server/admin-access*.txt
+server/restricted-attachments/

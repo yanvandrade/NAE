@@ -14,5 +14,11 @@ import './figma-auth.css';
 import './figma-informatives.css';
 import './figma-administration.css';
 import './nae-final.css';
+import './review-adjustments.css';
+import './access-management.css';
+import './accessibility-base.css';
+import './accessibility.css';
+import './support-assistant.css';
+import './high-contrast.css';
 
 createRoot(document.getElementById('root')).render(<React.StrictMode><App /></React.StrictMode>);

@@ -8,7 +8,7 @@ import { brazilDate, createApp } from '../server/index.js';
 async function startServer(t, options = {}) {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'nae-server-test-'));
   const dataPath = options.dataPath || path.join(directory, 'data.json');
-  const app = createApp({ dataPath, now: () => new Date('2026-11-13T01:30:00Z'), ...options });
+  const app = createApp({ dataPath, authMode: 'approved', now: () => new Date('2026-11-13T01:30:00Z'), adminEmail: 'admin@uninassau.edu.br', adminPassword: 'Teste-NAE-seguro123!', ...options });
   const server = await new Promise((resolve) => {
     const listening = app.listen(0, '127.0.0.1', () => resolve(listening));
   });
@@ -21,13 +21,17 @@ async function startServer(t, options = {}) {
     await fs.rm(directory, { recursive: true, force: true });
   });
   const origin = `http://127.0.0.1:${server.address().port}`;
+  let cookie = '';
   const request = async (url, method = 'GET', body) => {
     const response = await fetch(`${origin}${url}`, {
       method,
-      ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+      headers: { Cookie: cookie, 'Content-Type': 'application/json' },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
+    if (response.headers.get('set-cookie')) cookie = response.headers.get('set-cookie').split(';')[0];
     return { status: response.status, data: await response.json() };
   };
+  assert.equal((await request('/api/auth/login', 'POST', { email: 'admin@uninassau.edu.br', password: 'Teste-NAE-seguro123!' })).status, 200);
   return { request, origin, dataPath, directory };
 }
 
@@ -46,7 +50,7 @@ test('dashboard respects the requested agenda date without changing demonstratio
   assert.equal(result.data.date, '2026-11-12');
   assert.equal(result.data.today, 6);
   assert.equal(result.data.accompanied, 6);
-  assert.equal(result.data.pending, 3);
+  assert.equal(result.data.pending, 0);
   assert.deepEqual(result.data.appointments.map((item) => item.time), ['09:00', '09:40', '10:20', '11:00', '14:00', '14:40']);
   assert.equal((await request('/api/dashboard?date=2026-11-13')).data.today, 0);
   assert.equal((JSON.parse(await fs.readFile(dataPath, 'utf8'))).appointments[0].kind, 'Organização dos estudos');
@@ -123,7 +127,9 @@ test('a legacy student can be edited without a period and later have the period 
   assert.equal(contactEdit.data.period, '');
   const result = await request('/api/students/s1', 'PATCH', { period: ' 5º período ', id: 'substituir', status: 'Outro status', createdAt: '2030-01-01' });
   assert.equal(result.status, 200);
-  assert.deepEqual(result.data, { ...before, email: 'novo@exemplo.edu.br', period: '5º período' });
+  const { extraLegacyField, ...publicBefore } = before;
+  assert.deepEqual(result.data, { ...publicBefore, email: 'novo@exemplo.edu.br', period: '5º período', hasRestrictedRecords: true });
+  assert.equal(JSON.parse(await fs.readFile(dataPath, 'utf8')).students[0].extraLegacyField, 'Preservar');
   assert.equal((await request('/api/appointments')).data.find((item) => item.studentId === 's1').period, '5º período');
   const fresh = await startServer(t, { dataPath });
   const persisted = (await fresh.request('/api/students?q=202410238')).data[0];
@@ -140,14 +146,14 @@ test('a legacy student can be edited without a period and later have the period 
 test('editing a student keeps appointment and referral identification consistent', async (t) => {
   const { request } = await startServer(t);
   const original = (await request('/api/students?q=202410238')).data[0];
-  const values = { name: ' Ana Oliveira Teste ', enrollment: '9988776600', course: ' Pedagogia ', period: ' 7º período ', email: ' ana.teste@exemplo.edu.br ', phone: ' 79000000000 ' };
+  const values = { name: ' Ana Oliveira Teste ', enrollment: '9988776600', course: ' Direito ', period: ' 7º período ', email: ' ana.teste@exemplo.edu.br ', phone: ' 79000000000 ' };
   const result = await request('/api/students/s1', 'PATCH', values);
   assert.equal(result.status, 200);
   assert.equal(result.data.id, original.id);
   assert.equal(result.data.status, original.status);
   assert.equal(result.data.createdAt, original.createdAt);
   assert.equal(result.data.name, 'Ana Oliveira Teste');
-  assert.equal(result.data.course, 'Pedagogia');
+  assert.equal(result.data.course, 'Direito');
   assert.equal(result.data.period, '7º período');
   assert.equal(result.data.email, 'ana.teste@exemplo.edu.br');
   const appointmentRecord = (await request('/api/appointments')).data.find((item) => item.id === 'a1');
@@ -222,7 +228,7 @@ test('date query validation rejects impossible or structured values without cras
   assert.equal((await request('/api/health')).status, 200);
 });
 
-test('referrals validate text types, persist fields and update status', async (t) => {
+test('referrals validate text types, persist fields and reject coordination status changes', async (t) => {
   const { request } = await startServer(t);
   const body = { studentId: 's1', subject: ' Apoio acadêmico ', destination: ' Coordenação do curso ', context: ' Contexto de demonstração ', support: 'Ajuste pedagógico' };
   for (const invalid of [{ subject: 4 }, { context: null }, { support: [] }, { className: {} }, { note: null }]) {
@@ -233,10 +239,10 @@ test('referrals validate text types, persist fields and update status', async (t
   assert.equal(created.data.subject, 'Apoio acadêmico');
   assert.equal(created.data.context, 'Contexto de demonstração');
   assert.equal(created.data.createdAt, '2026-11-12');
-  assert.equal(created.data.status, 'Pendente');
+  assert.equal(created.data.status, 'Registrado');
   const updated = await request(`/api/referrals/${created.data.id}`, 'PATCH', { status: 'Visualizado' });
-  assert.equal(updated.data.status, 'Visualizado');
-  assert.equal((await request(`/api/referrals/${created.data.id}`, 'PATCH', { status: 'unknown' })).status, 400);
+  assert.equal(updated.status, 403);
+  assert.equal((await request(`/api/referrals/${created.data.id}`, 'PATCH', { status: 'unknown' })).status, 403);
   assert.equal((await request('/api/referrals')).data.length, 5);
 });
 
@@ -278,7 +284,9 @@ test('appointment and referral changes keep a history and feed the audit log', a
   assert.equal(referral.status, 201);
   assert.equal(referral.data.status, 'Registrado');
   const sent = await request(`/api/referrals/${referral.data.id}`, 'PATCH', { status: 'Pendente' });
-  assert.equal(sent.data.history.length, 2);
+  assert.equal(sent.status, 403);
+  const edited = await request(`/api/referrals/${referral.data.id}`, 'PATCH', { context: 'Contexto educacional atualizado.' });
+  assert.equal(edited.data.history.length, 2);
 
   const audit = await request('/api/audit');
   assert.equal(audit.status, 200);

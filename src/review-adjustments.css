@@ -1,0 +1,141 @@
+/* Revisão do sistema NAE: grade comum e orientações sob demanda. */
+.content { width: 100%; max-width: 1664px; margin-inline: auto; }
+.content:has(.overview-grid) .page-heading .heading-actions { margin-right: 0; }
+.page-heading, .panel-title-row, .administration-panel-heading { min-width: 0; }
+.heading-actions { flex-wrap: wrap; justify-content: flex-end; }
+.panel-title-row > h2, .panel-title-row > h3, .panel-title-row > div { min-width: 0; }
+.panel-title-row > h3 { margin: 0; font-size: 15px; line-height: 24px; }
+.panel-title-row > .help-button { flex: none; min-width: 0; padding: 6px 10px; min-height: 34px; width: auto; font-size: 12px; }
+.metric-grid, .student-stats { align-items: stretch; gap: 20px; }
+.metric-grid > .metric-card, .student-stats > .metric-card { height: 100%; min-height: 132px; }
+.metric-card > div { align-content: start; }
+/* Cards and panels share one grid, including the right-hand referral column. */
+.overview-layout { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; align-items: stretch; }
+.overview-layout > .overview-metrics, .overview-layout > .overview-grid { display: contents; }
+.overview-layout .metric-card, .overview-layout .panel { min-width: 0; }
+.overview-layout .agenda-panel { grid-column: 1 / span 2; }
+.overview-layout .referral-panel { grid-column: 3; }
+.overview-layout .referral-panel .panel-title-row { flex-wrap: wrap; align-items: flex-start; }
+.overview-layout .referral-panel .panel-title-row h2 { flex: 1 1 160px; }
+.overview-layout .referral-panel .mini-referral { min-width: 0; overflow-wrap: anywhere; }
+.overview-grid .agenda-panel, .overview-grid .referral-panel { min-height: 0; margin: 0; }
+.overview-grid .agenda-panel { display: flex; flex-direction: column; }
+.overview-grid .agenda-panel > .table-foot { margin-top: auto; padding-top: 12px; }
+.overview-grid .referral-panel { display: flex; flex-direction: column; gap: 18px; }
+.overview-grid .referral-panel .panel-title-row h2 { max-width: none; }
+.overview-grid .referral-panel > .panel-title-row { margin: 0; }
+.overview-grid .referral-panel > .referral-mini-list { margin: 0; gap: 16px; }
+.overview-grid .referral-panel > .wide { margin-top: auto; }
+.overview-grid .status { width: auto; min-width: 0; }
+.overview-grid td, .overview-grid th { padding-inline: 10px; }
+.overview-grid .person-sub, .overview-grid .person-name { white-space: normal; }
+.overview-grid .agenda-panel > .table-wrap { margin-bottom: 12px; }
+.restricted-indicator { display: inline-flex; align-items: center; gap: 4px; width: fit-content; max-width: 100%; margin-top: 4px; color: #637087; font-size: 11px; line-height: 17px; font-weight: 400; }
+.restricted-indicator svg { flex: none; }
+.agenda-filters { display: grid; grid-template-columns: auto minmax(160px, 1fr) minmax(180px, 1fr) auto; align-items: end; gap: 16px; }
+.agenda-filters > .help-button { align-self: end; min-width: 0; }
+.agenda-page .agenda-extra-filters[open] { max-width: calc(100% - 48px); }
+.agenda-page .table-wrap table { min-width: 940px; }
+.agenda-page th, .agenda-page td { padding-inline: 12px; }
+.agenda-page td:nth-child(3) { white-space: nowrap; }
+.agenda-page .status { width: auto; min-width: 0; }
+.agenda-page td { height: auto; min-height: 64px; padding-block: 14px; }
+.student-form-layout, .workspace-form-layout.student-form-layout { grid-template-columns: minmax(0, 1fr); }
+.student-form-layout .form-section > .full { grid-column: 1 / -1; }
+.student-form-layout .form-section > .panel-title-row { align-items: center; }
+.student-form-layout h2 { margin: 0; font-size: 18px; line-height: 26px; }
+.student-record-page .detail-stack { gap: 20px; }
+.student-record-page .profile-card { gap: 16px; }
+.student-record-page .profile-card > .status { width: fit-content; }
+.student-record-page .profile-card > .restricted-indicator { margin-top: 0; }
+.student-record-page .profile-card > .button { white-space: normal; }
+.student-follow-up, .student-follow-up-content, .student-follow-up-form, .student-referral-form { display: grid; min-width: 0; gap: 16px; }
+.student-follow-up-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.student-follow-up-form > .full, .student-follow-up-form > .form-actions { grid-column: 1 / -1; }
+.student-follow-up-form > .form-actions { justify-content: flex-start; padding-top: 0; border: 0; align-items: center; }
+.student-referral-form { border-top: 1px solid #dbe4f0; padding-top: 20px; }
+.student-referral-form > .button { justify-self: start; }
+.student-follow-up-content > .appointment-history { border-top: 1px solid #dbe4f0; padding-top: 20px; }
+.student-follow-up-content h3 { margin: 0; font-size: 15px; line-height: 24px; }
+.student-follow-up-content .timeline-entry { padding: 12px; background: #f4f7fb; }
+.student-follow-up-content .timeline-entry > div { display: flex; flex-wrap: wrap; }
+.student-follow-up-content .timeline-entry span { color: #637087; }
+.appointment-detail-main .form-actions { justify-content: flex-start; border: 0; padding-top: 4px; }
+.appointment-summary > p { margin: 6px 0 0; }
+.appointment-operational-data { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 24px; margin: 0; padding: 20px 0; border-block: 1px solid #dbe4f0; }
+.appointment-operational-data > div { min-width: 0; }
+.appointment-operational-data > .full { grid-column: 1 / -1; }
+.appointment-operational-data dt { margin-bottom: 4px; color: #637087; font-size: 12px; }
+.appointment-operational-data dd { margin: 0; color: #19283c; font-size: 14px; overflow-wrap: anywhere; }
+.report-page, .administration-workspace, .audit-workspace { gap: 20px; }
+.report-page .report-filters { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: end; padding: 0; }
+.report-page .report-filters .field > input, .report-page .report-filters .field > select { height: 44px; }
+.report-page .report-filter-actions { align-self: end; min-width: 0; justify-content: flex-end; flex-direction: column; }
+.report-page .report-filter-actions .button { min-height: 44px; }
+.report-page .report-metrics { margin: 0; }
+.report-results { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; align-items: stretch; }
+.report-results > .report-metrics, .report-results > .reports-grid { display: contents; }
+.report-results .metric-card, .report-results .panel { min-width: 0; }
+.report-results .report-panel { grid-column: 1 / span 2; }
+.report-results .report-referrals { grid-column: 3; display: flex; flex-direction: column; gap: 20px; }
+.report-results .report-referrals .panel-title-row { margin: 0; }
+.report-results .report-referrals .report-referral-count { display: grid; gap: 8px; margin: 0; padding: 16px; background: #f4f7fb; border: 1px solid #b8c9e3; border-radius: 8px; }
+.report-results .report-referral-count > span { font-size: 13px; color: #465568; }
+.report-results .report-referral-count > strong { font-size: 32px; line-height: 1.2; color: #1455a0; }
+.report-results .report-referrals > .button { margin-top: auto; min-width: 0; white-space: normal; }
+.report-results > .report-empty { grid-column: 1 / -1; }
+.report-page .reports-grid { gap: 20px; align-items: stretch; }
+.report-page .reports-grid > .panel { min-width: 0; margin: 0; }
+.report-page .report-privacy { margin: 0; }
+.report-page .report-privacy .button { min-width: 0; white-space: normal; }
+.administration-workspace .administration-panel, .audit-workspace .administration-panel { width: 100%; margin: 0; }
+.administration-workspace .administration-two-columns { align-items: stretch; }
+.administration-workspace .administration-user-filters { align-items: end; }
+.administration-workspace .administration-panel-heading { flex-wrap: wrap; }
+.administration-workspace .administration-panel-heading > .button { min-width: 0; }
+.administration-workspace .field input, .administration-workspace .field select, .administration-workspace .field textarea { min-height: 44px; }
+.administration-workspace .table-wrap { max-width: 100%; }
+.administration-workspace .button { white-space: normal; }
+
+@media (max-width: 1280px) {
+  .student-detail-columns { grid-template-columns: minmax(220px, .65fr) minmax(0, 1.6fr); }
+}
+@media (max-width: 1100px) {
+  .overview-layout { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .overview-layout .overview-metrics > .metric-card:last-child,
+  .overview-layout .agenda-panel, .overview-layout .referral-panel { grid-column: 1 / -1; }
+  .overview-layout .referral-mini-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .report-results { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .report-results .report-metrics > .metric-card:last-child,
+  .report-results .report-panel, .report-results .report-referrals { grid-column: 1 / -1; }
+}
+@media (max-width: 1000px) {
+  .agenda-filters { grid-template-columns: auto minmax(0, 1fr); }
+  .agenda-filters > .help-button { justify-self: end; }
+  .detail-columns.student-detail-columns, .detail-columns.appointment-detail-columns { grid-template-columns: minmax(0, 1fr); }
+  .report-page .report-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 790px) {
+  .metric-grid, .student-stats { gap: 12px; }
+  .metric-grid > .metric-card, .student-stats > .metric-card { padding: 16px; }
+  .page-heading { flex-wrap: wrap; }
+  .heading-actions { justify-content: flex-start; }
+  .report-page .reports-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 560px) {
+  .report-results { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .overview-layout { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .metric-grid, .student-stats { grid-template-columns: minmax(0, 1fr); }
+  .metric-grid > .metric-card, .student-stats > .metric-card { min-height: 110px; }
+  .overview-grid .referral-mini-list, .agenda-filters, .report-page .report-filters, .student-follow-up-form, .appointment-operational-data { grid-template-columns: minmax(0, 1fr); }
+  .overview-grid .referral-panel > .wide { width: 100%; }
+  .agenda-filters > .help-button { justify-self: start; }
+  .panel-title-row { flex-wrap: wrap; align-items: flex-start; }
+  .student-follow-up-form .form-actions { flex-wrap: wrap; }
+  .student-follow-up-form .form-actions .button { width: 100%; }
+  .student-referral-form > .button { width: 100%; white-space: normal; }
+  .appointment-detail-main .form-actions { flex-wrap: wrap; }
+  .appointment-detail-main .form-actions .button { width: 100%; }
+  .student-follow-up-content .timeline-entry > div { flex-direction: column; gap: 2px; }
+  .heading-actions .button { white-space: normal; }
+}

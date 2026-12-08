@@ -1,0 +1,49 @@
+.nae-assistant { font-family: Inter, Arial, sans-serif; color: #19283c; }
+.assistive-dock .nae-assistant-panel { bottom: 152px; max-height: calc(100dvh - 176px); }
+.nae-assistant-launcher { position: fixed; z-index: 35; right: 24px; bottom: 24px; display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-width: 112px; min-height: 52px; padding: 12px 18px; border: 1px solid #004b87; border-radius: 28px; background: #004b87; color: #fff; box-shadow: 0 5px 20px rgb(0 51 93 / 22%); font-size: 14px; font-weight: 600; }
+.nae-assistant-launcher:hover { background: #003a68; }
+.nae-assistant-panel { position: fixed; z-index: 35; right: 24px; bottom: 88px; width: 380px; max-width: calc(100vw - 32px); height: 570px; max-height: calc(100dvh - 112px); display: flex; flex-direction: column; overflow: hidden; border: 1px solid #b8c9e3; border-radius: 18px; background: #fff; box-shadow: 0 16px 48px rgb(25 40 60 / 20%); }
+.nae-assistant-header { display: flex; align-items: center; gap: 12px; padding: 16px 16px 14px; border-bottom: 1px solid #dbe4f0; background: #f4f8fd; flex: none; }
+.nae-assistant-symbol { width: 40px; height: 40px; display: grid; place-items: center; flex: none; border-radius: 12px; background: #e4effc; color: #004b87; }
+.nae-assistant-header > div { flex: 1; min-width: 0; }
+.nae-assistant-header h2 { margin: 0; color: #19283c; font-size: 16px; line-height: 24px; font-weight: 650; }
+.nae-assistant-header p { margin: 2px 0 0; color: #465568; font-size: 12px; line-height: 18px; }
+.nae-assistant-icon { width: 44px; height: 44px; display: grid; place-items: center; padding: 0; flex: none; border: 0; border-radius: 10px; color: #35536e; background: transparent; }
+.nae-assistant-icon:hover { background: #e4effc; }
+.nae-assistant-description { flex: none; margin: 0; padding: 10px 16px; background: #fff; color: #536478; font-size: 12px; line-height: 18px; }
+.nae-assistant-log { min-height: 80px; flex: 1; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; align-items: flex-start; gap: 14px; padding: 8px 16px 16px; background: #f8fafd; }
+.nae-assistant-message { width: fit-content; max-width: 100%; min-width: 0; padding: 12px 14px; border: 1px solid #dbe4f0; border-radius: 4px 14px 14px; background: #fff; overflow-wrap: anywhere; flex-shrink: 0; }
+.nae-assistant-message.from-user { align-self: flex-end; max-width: 92%; background: #eaf2fe; border-color: #c4d7f3; border-radius: 14px 4px 14px 14px; }
+.nae-assistant-speaker { display: block; margin-bottom: 5px; color: #465568; font-size: 11px; line-height: 16px; font-weight: 600; }
+.nae-assistant-message h3 { margin: 0 0 6px; color: #19283c; font-size: 14px; line-height: 21px; }
+.nae-assistant-message p { margin: 0; color: #19283c; font-size: 14px; line-height: 22px; }
+.nae-assistant-message p + p { margin-top: 9px; }
+.nae-assistant-action { display: inline-flex; align-items: center; justify-content: flex-start; gap: 8px; min-height: 44px; margin-top: 9px; padding: 8px 0; border: 0; background: transparent; color: #004b87; font-size: 13px; line-height: 20px; text-align: left; font-weight: 600; }
+.nae-assistant-action:hover { text-decoration: underline; }
+.nae-assistant-action svg { flex: none; }
+.nae-assistant-suggestions { display: flex; flex-wrap: wrap; gap: 6px; flex: none; max-height: 104px; overflow-y: auto; overscroll-behavior: contain; padding: 12px 16px 4px; }
+.nae-assistant-suggestions > button { width: auto; max-width: 100%; min-height: 44px; padding: 8px 10px; border: 1px solid #b8c9e3; border-radius: 8px; background: #fff; color: #004b87; text-align: left; font-size: 12px; line-height: 18px; }
+.nae-assistant-suggestions > button:hover { background: #edf3ff; border-color: #004b87; }
+.nae-assistant-form { display: grid; gap: 5px; flex: none; padding: 12px 16px 4px; }
+.nae-assistant-form > label { color: #465568; font-size: 12px; line-height: 18px; }
+.nae-assistant-form > div { display: flex; align-items: center; gap: 8px; }
+.nae-assistant-form input { width: 100%; min-width: 0; min-height: 44px; padding: 10px 12px; border: 1px solid #9aacc1; border-radius: 9px; background: #fff; color: #19283c; font-size: 14px; line-height: 22px; }
+.nae-assistant-form input::placeholder { color: #637087; opacity: 1; }
+.nae-assistant-form button { display: grid; place-items: center; width: 44px; height: 44px; flex: none; padding: 0; border: 1px solid #004b87; border-radius: 9px; background: #004b87; color: #fff; }
+.nae-assistant-form button:disabled { opacity: 1; background: #e4eaf2; border-color: #c6d1de; color: #637087; }
+.nae-assistant-footer { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 12px 8px; }
+.nae-assistant-footer button { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 8px 4px; border: 0; background: transparent; color: #35536e; font-size: 12px; line-height: 18px; text-align: left; }
+.nae-assistant-footer button:hover { color: #004b87; text-decoration: underline; }
+.nae-assistant-status { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.nae-assistant :focus-visible { outline: 3px solid #2467db; outline-offset: 3px; }
+@media (max-width: 600px) {
+  .nae-assistant-launcher { right: 16px; bottom: 16px; min-width: 52px; padding: 12px 16px; }
+  .nae-assistant-panel { right: 16px; bottom: 80px; width: calc(100vw - 32px); max-height: calc(100dvh - 96px); border-radius: 14px; }
+}
+@media (max-height: 560px) {
+  .nae-assistant-panel { height: calc(100dvh - 96px); max-height: calc(100dvh - 96px); bottom: 80px; }
+  .nae-assistant-header { padding: 8px 12px; }
+  .nae-assistant-description { padding-block: 6px; }
+  .nae-assistant-suggestions { max-height: 54px; padding-top: 6px; }
+  .nae-assistant-form { padding-top: 6px; }
+}

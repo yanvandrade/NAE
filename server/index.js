@@ -3,14 +3,16 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { registerInformatives } from './informatives.js';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { registerAuth } from './auth.js';
+import { registerAttachments } from './attachments.js';
+import { validateAcademicSelection } from '../src/lib/academicOffer.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const SEED_VERSION = 2;
 const SESSION_USER = 'Usuário NAE 01';
 
 const appointmentStatuses = ['Agendado', 'Em acolhimento', 'Em acompanhamento', 'Enc. registrado', 'Concluído', 'Remarcado'];
-const referralStatuses = ['Registrado', 'Pendente', 'Visualizado', 'Concluído'];
-const shifts = ['', 'Manhã', 'Tarde', 'Noite', 'Integral'];
 
 function id(prefix) { return `${prefix}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`; }
 function minutes(value) { const [hours, mins] = value.split(':').map(Number); return hours * 60 + mins; }
@@ -143,14 +145,16 @@ const validTime = (value) => typeof value === 'string' && /^([01]\d|2[0-3]):[0-5
 function validText(value, max, required = false) {
   return typeof value === 'string' && value.trim().length <= max && (!required || value.trim().length > 0);
 }
-function studentFields(body) {
+function studentFields(body, previous) {
   const { name, enrollment, course, period = '', email = '', phone = '', className, shift = '', responsible = 'Equipe NAE' } = body;
   if (!validText(name, 100, true) || typeof enrollment !== 'string' || !/^\d{1,30}$/.test(enrollment) || !validText(course, 100, true)) return { error: 'Informe nome, matrícula numérica e curso válidos.' };
   const missingPeriods = ['', 'nao informado', 'nao informada', 'a informar', 'nao definido', 'sem periodo', 'sem periodo definido', 'ainda sem periodo definido', '-', '—'];
   const normalizedPeriod = typeof period === 'string' ? period.trim().normalize('NFD').replace(/[̀-ͯ]/g, '').toLocaleLowerCase('pt-BR') : '';
   if (!validText(period, 100)) return { error: 'Informe um período acadêmico válido ou deixe em branco.' };
   if (!validText(email, 254) || (email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) || !validText(phone, 40) || (className !== undefined && !validText(className, 100))) return { error: 'Confira turma, e-mail e telefone.' };
-  if (!shifts.includes(shift) || !validText(responsible, 120)) return { error: 'Confira turno e responsável pelo acompanhamento.' };
+  if (!validText(shift, 60) || !validText(responsible, 120)) return { error: 'Confira turno e responsável pelo acompanhamento.' };
+  const academicChanged = !previous || course.trim() !== previous.course || shift !== (previous.shift || '');
+  if (academicChanged && !validateAcademicSelection(course.trim(), shift)) return { error: 'Escolha um curso e um turno disponíveis para a unidade Aracaju.' };
   return { values: { name: name.trim(), enrollment, course: course.trim(), period: missingPeriods.includes(normalizedPeriod) ? '' : period.trim(), email: email.trim(), phone: phone.trim(), shift, responsible: responsible.trim() || 'Equipe NAE', ...(className === undefined ? {} : { className: className.trim() }) } };
 }
 
@@ -167,8 +171,10 @@ function recordValues(input) {
   return { values };
 }
 
-export function createApp({ dataPath = process.env.NAE_DATA_PATH || path.join(__dirname, 'data.json'), distPath = path.join(__dirname, '../dist'), now = () => new Date() } = {}) {
+export function createApp({ dataPath = process.env.NAE_DATA_PATH || path.join(__dirname, 'data.json'), distPath = path.join(__dirname, '../dist'), now = () => new Date(), ...authOptions } = {}) {
   const app = express();
+  const actor = new AsyncLocalStorage();
+  app.use((_req, _res, next) => actor.run({}, next));
   app.use(express.json({ limit: '8mb' }));
   app.use('/api', (req, res, next) => {
     if (['POST', 'PATCH'].includes(req.method) && (!req.body || typeof req.body !== 'object' || Array.isArray(req.body))) return res.status(400).json({ error: 'Envie os dados em um objeto JSON.' });
@@ -180,21 +186,42 @@ export function createApp({ dataPath = process.env.NAE_DATA_PATH || path.join(__
   function readDb() {
     if (fs.existsSync(dataPath)) {
       const db = JSON.parse(fs.readFileSync(dataPath, 'utf8'));
-      if (db.meta?.seedVersion === SEED_VERSION) return db;
-      // Arquivo da versão anterior: preserva uma cópia antes de recriar a demonstração.
-      fs.copyFileSync(dataPath, `${dataPath}.v${db.meta?.seedVersion || 1}.bak`);
+      // Evoluções são aditivas: nunca substituir cadastros ou registros existentes pelo seed.
+      for (const key of ['students', 'appointments', 'referrals', 'records', 'audit']) if (!Array.isArray(db[key])) db[key] = [];
+      return db;
     }
     fs.mkdirSync(path.dirname(dataPath), { recursive: true });
     const seed = buildSeed(today());
     fs.writeFileSync(dataPath, JSON.stringify(seed, null, 2));
     return seed;
   }
-  function writeDb(db) { fs.writeFileSync(dataPath, JSON.stringify(db, null, 2)); }
-  const historyEntry = (text) => ({ id: id('h'), at: nowStamp(), user: SESSION_USER, text });
+  function writeDb(db) {
+    const temporaryPath = `${dataPath}.tmp`;
+    fs.writeFileSync(temporaryPath, JSON.stringify(db, null, 2), { mode: 0o600 });
+    fs.renameSync(temporaryPath, dataPath);
+  }
+  const historyEntry = (text) => ({ id: id('h'), at: nowStamp(), user: actor.getStore()?.user?.name || 'Sistema NAE', userId: actor.getStore()?.user?.id || '', text });
   function audit(db, { type, action, resource, area, result = 'Sucesso', changes = [] }) {
     db.auditSequence = (db.auditSequence || 100) + 1;
-    db.audit = [{ id: `AUD-${String(db.auditSequence).padStart(4, '0')}`, user: SESSION_USER, at: nowStamp(), type, action, resource, area, result, changes }, ...(db.audit || [])];
+    db.audit = [{ id: `AUD-${String(db.auditSequence).padStart(4, '0')}`, user: actor.getStore()?.user?.name || 'Sistema NAE', userId: actor.getStore()?.user?.id || '', userEmail: actor.getStore()?.user?.email || '', at: nowStamp(), type, action, resource, area, result, changes }, ...(db.audit || [])];
   }
+  const { requirePermission } = registerAuth(app, { readDb, writeDb, audit, id, now, dataPath, ...authOptions, setActor: (user) => { const context = actor.getStore(); if (context) context.user = user; } });
+  app.use('/api', (req, res, next) => {
+    let permission = '';
+    const route = req.path;
+    const write = req.method !== 'GET';
+    if (route === '/dashboard') permission = 'appointments:read';
+    else if (/^\/students\/[^/]+\/records/.test(route) || route.startsWith('/records/')) permission = write && !route.endsWith('/consult') ? 'records:write' : 'records:read';
+    else if (route.startsWith('/students')) permission = write ? 'students:write' : 'students:read';
+    else if (route.startsWith('/appointments')) permission = write ? 'appointments:write' : 'appointments:read';
+    else if (route.startsWith('/referrals')) permission = write ? 'referrals:write' : 'referrals:read';
+    else if (route.startsWith('/informatives')) permission = write ? 'informatives:write' : 'informatives:read';
+    else if (route === '/audit') permission = 'audit:read';
+    if (permission) return requirePermission(permission)(req, res, next);
+    next();
+  });
+  registerAttachments(app, { readDb, writeDb, audit, historyEntry, now, dataPath, requirePermission });
+  const studentView = (student, db) => ({ ...Object.fromEntries(['id', 'name', 'enrollment', 'course', 'period', 'status', 'className', 'shift', 'responsible', 'email', 'phone', 'createdAt'].filter((key) => Object.hasOwn(student, key)).map((key) => [key, student[key]])), hasRestrictedRecords: (db.records || []).some((record) => record.studentId === student.id) });
 
   app.get('/api/dashboard', (req, res) => {
     const date = req.query.date === undefined || req.query.date === '' ? today() : req.query.date;
@@ -205,15 +232,15 @@ export function createApp({ dataPath = process.env.NAE_DATA_PATH || path.join(__
       date,
       today: appointments.length,
       accompanied: db.students.length,
-      pending: db.referrals.filter((x) => x.status === 'Pendente').length,
-      appointments: appointments.sort((a, b) => a.time.localeCompare(b.time)),
-      referrals: db.referrals,
+      pending: 0,
+      appointments: appointments.sort((a, b) => a.time.localeCompare(b.time)).map(({ note, history, nextAction, returnResponsible, ...item }) => item),
+      referrals: req.user.permissions.includes('referrals:read') ? db.referrals.map((item) => ({ ...item, status: 'Registrado' })) : [],
     });
   });
 
   app.get('/api/students', (req, res) => {
     const db = readDb(); const q = String(req.query.q || '').toLocaleLowerCase('pt-BR');
-    res.json(db.students.filter((s) => `${s.name} ${s.enrollment} ${s.course}`.toLocaleLowerCase('pt-BR').includes(q)));
+    res.json(db.students.filter((s) => (req.user.profile !== 'Aluno' || s.enrollment === req.user.identification) && `${s.name} ${s.enrollment} ${s.course}`.toLocaleLowerCase('pt-BR').includes(q)).map((student) => studentView(student, db)));
   });
   app.post('/api/students', (req, res) => {
     const { values, error } = studentFields(req.body);
@@ -223,7 +250,7 @@ export function createApp({ dataPath = process.env.NAE_DATA_PATH || path.join(__
     const student = { id: id('s'), className: '', ...values, status: 'Novo cadastro', createdAt: today() };
     db.students.unshift(student);
     audit(db, { type: 'Criação', action: `Cadastrou o estudante ${student.enrollment}`, resource: student.enrollment, area: 'Estudantes' });
-    writeDb(db); res.status(201).json(student);
+    writeDb(db); res.status(201).json(studentView(student, db));
   });
   app.patch('/api/students/:id', (req, res) => {
     const db = readDb();
@@ -231,7 +258,7 @@ export function createApp({ dataPath = process.env.NAE_DATA_PATH || path.join(__
     if (!student) return res.status(404).json({ error: 'Estudante não encontrado.' });
     const editable = ['name', 'enrollment', 'course', 'period', 'email', 'phone', 'className', 'shift', 'responsible'];
     const changes = Object.fromEntries(editable.filter((key) => Object.hasOwn(req.body, key)).map((key) => [key, req.body[key]]));
-    const { values, error } = studentFields({ ...student, ...changes });
+    const { values, error } = studentFields({ ...student, ...changes }, student);
     if (error) return res.status(400).json({ error });
     if (db.students.some((item) => item.id !== student.id && item.enrollment === values.enrollment)) return res.status(409).json({ error: 'Esta matrícula já está cadastrada.' });
     const changed = Object.keys(values).filter((key) => values[key] !== student[key]);
@@ -239,7 +266,7 @@ export function createApp({ dataPath = process.env.NAE_DATA_PATH || path.join(__
     db.appointments.filter((item) => item.studentId === student.id).forEach((item) => Object.assign(item, { student: student.name, enrollment: student.enrollment, course: student.course, period: student.period }));
     db.referrals.filter((item) => item.studentId === student.id).forEach((item) => Object.assign(item, { student: student.name, course: student.course }));
     if (changed.length) audit(db, { type: 'Alteração', action: `Editou o cadastro ${student.enrollment}`, resource: student.enrollment, area: 'Estudantes', changes: changed });
-    writeDb(db); res.json(student);
+    writeDb(db); res.json(studentView(student, db));
   });
 
   app.get('/api/appointments', (req, res) => {
@@ -300,17 +327,17 @@ export function createApp({ dataPath = process.env.NAE_DATA_PATH || path.join(__
     writeDb(db); res.json(appointment);
   });
 
-  app.get('/api/referrals', (_req, res) => res.json(readDb().referrals));
+  app.get('/api/referrals', (req, res) => res.json(['Professor', 'Coordenador'].includes(req.user.profile) ? [] : readDb().referrals.map((item) => ({ ...item, status: 'Registrado' }))));
   app.post('/api/referrals', (req, res) => {
-    const { studentId, className = '', subject, destination, context, support = '', note = '', status = 'Pendente' } = req.body;
+    const { studentId, className = '', subject, destination, context, support = '', note = '' } = req.body;
+    if (Object.hasOwn(req.body, 'status') && req.body.status !== 'Registrado') return res.status(403).json({ error: 'A situação da Coordenação não pode ser alterada pelo NAE.' });
     const db = readDb(); const student = db.students.find((x) => x.id === studentId);
     if (!student || !validText(subject, 120, true) || !validText(destination, 120, true) || !validText(context, 220, true)) return res.status(400).json({ error: 'Preencha estudante, motivo, setor destinatário e contexto educacional válidos.' });
     if (!validText(className, 100) || !validText(support, 600) || !validText(note, 500)) return res.status(400).json({ error: 'Confira turma, apoio solicitado e observações.' });
-    if (!['Pendente', 'Registrado'].includes(status)) return res.status(400).json({ error: 'Status inválido.' });
     const referral = {
       id: id('r'), studentId, student: student.name, course: student.course, className: className.trim(),
       destination: destination.trim(), subject: subject.trim(), context: context.trim(), support: support.trim(),
-      note: note.trim(), status, createdAt: today(),
+      note: note.trim(), status: 'Registrado', createdAt: today(),
       history: [historyEntry('Solicitação registrada • sem envio ou retorno pelo sistema.')],
     };
     db.referrals.unshift(referral);
@@ -320,7 +347,7 @@ export function createApp({ dataPath = process.env.NAE_DATA_PATH || path.join(__
   app.patch('/api/referrals/:id', (req, res) => {
     const db = readDb(); const referral = db.referrals.find((x) => x.id === req.params.id);
     if (!referral) return res.status(404).json({ error: 'Encaminhamento não encontrado.' });
-    if (req.body.status !== undefined && !referralStatuses.includes(req.body.status)) return res.status(400).json({ error: 'Status inválido.' });
+    if (Object.hasOwn(req.body, 'status') || Object.hasOwn(req.body, 'statusCoord')) return res.status(403).json({ error: 'A situação da Coordenação não pode ser alterada pelo NAE.' });
     const editable = ['studentId', 'className', 'subject', 'destination', 'context', 'support', 'note'];
     const hasChanges = editable.some((key) => Object.hasOwn(req.body, key));
     const history = referral.history || [];
@@ -336,20 +363,21 @@ export function createApp({ dataPath = process.env.NAE_DATA_PATH || path.join(__
         audit(db, { type: 'Alteração', action: `Editou encaminhamento de ${student.name.split(' ')[0]}`, resource: referral.id.toUpperCase(), area: 'Encaminhamentos', changes: changed });
       }
     }
-    if (req.body.status !== undefined && req.body.status !== referral.status) {
-      const label = req.body.status === 'Pendente' ? 'Pendente de análise' : req.body.status;
-      history.push(historyEntry(`Situação atualizada para “${label}”.`));
-      audit(db, { type: 'Alteração', action: `Alterou a situação do encaminhamento de ${referral.student.split(' ')[0]}`, resource: referral.id.toUpperCase(), area: 'Encaminhamentos', changes: ['Situação'] });
-      referral.status = req.body.status;
-    }
     referral.history = history;
-    writeDb(db); res.json(referral);
+    writeDb(db); res.json({ ...referral, status: 'Registrado' });
   });
 
   app.get('/api/students/:id/records', (req, res) => {
     const db = readDb();
     if (!db.students.some((item) => item.id === req.params.id)) return res.status(404).json({ error: 'Estudante não encontrado.' });
-    res.json((db.records || []).filter((item) => item.studentId === req.params.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.code.localeCompare(a.code)));
+    audit(db, { type: 'Consulta', action: 'Consultou os registros restritos do estudante', resource: req.params.id, area: 'Registros restritos' }); writeDb(db);
+    res.json((db.records || []).filter((item) => item.studentId === req.params.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.code.localeCompare(a.code)).map(({ attachmentStorageKey: omitted, ...record }) => record));
+  });
+  app.get('/api/records/:id', (req, res) => {
+    const db = readDb(); const record = db.records.find((item) => item.id === req.params.id);
+    if (!record) return res.status(404).json({ error: 'Registro não encontrado.' });
+    audit(db, { type: 'Consulta', action: `Consultou o registro ${record.code}`, resource: record.code, area: 'Registros restritos' }); writeDb(db);
+    const { attachmentStorageKey: omitted, ...safe } = record; res.json(safe);
   });
   app.post('/api/records/:id/consult', (req, res) => {
     const db = readDb(); const record = (db.records || []).find((item) => item.id === req.params.id);
@@ -382,17 +410,12 @@ export function createApp({ dataPath = process.env.NAE_DATA_PATH || path.join(__
       audit(db, { type: 'Alteração', action: `Alterou ${changed.length === 1 ? labels[changed[0]].toLocaleLowerCase('pt-BR') : 'campos'} de ${record.code}`, resource: record.code, area: 'Registros restritos', changes: changed.map((key) => labels[key]) });
       writeDb(db);
     }
-    res.json(record);
+    const { attachmentStorageKey: omitted, ...safe } = record; res.json(safe);
   });
 
   app.get('/api/audit', (_req, res) => res.json(readDb().audit || []));
   app.get('/api/health', (_req, res) => res.json({ ok: true, mode: 'demonstracao' }));
-  app.post('/api/reset', (_req, res) => {
-    const seed = buildSeed(today());
-    fs.writeFileSync(dataPath, JSON.stringify(seed, null, 2));
-    res.json({ ok: true });
-  });
-  registerInformatives(app, { readDb, writeDb, id, today, audit });
+  registerInformatives(app, { readDb, writeDb, id, today, audit, actor: () => actor.getStore()?.user, now });
   app.use('/api', (_req, res) => res.status(404).json({ error: 'Recurso não encontrado.' }));
   app.use(express.static(distPath));
   app.get('*', (req, res, next) => {

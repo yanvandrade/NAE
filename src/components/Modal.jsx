@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
 const focusableSelector = [
@@ -11,6 +12,25 @@ const focusableSelector = [
   '[contenteditable="true"]',
 ].join(',');
 
+const modalStack = [];
+const originalInert = new Map();
+let previousBodyOverflow = '';
+
+function syncModalLayers() {
+  const top = modalStack.at(-1)?.parentElement;
+  if (top) {
+    document.body.style.overflow = 'hidden';
+    for (const element of document.body.children) {
+      if (!originalInert.has(element)) originalInert.set(element, element.inert);
+      element.inert = element !== top;
+    }
+  } else {
+    for (const [element, inert] of originalInert) element.inert = inert;
+    originalInert.clear();
+    document.body.style.overflow = previousBodyOverflow;
+  }
+}
+
 export default function Modal({ title, subtitle, onClose, children }) {
   const dialogRef = useRef(null);
   const closeRef = useRef(onClose);
@@ -21,8 +41,10 @@ export default function Modal({ title, subtitle, onClose, children }) {
   useEffect(() => {
     const dialog = dialogRef.current;
     const previousFocus = document.activeElement;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    if (!modalStack.length) previousBodyOverflow = document.body.style.overflow;
+    modalStack.push(dialog);
+    syncModalLayers();
+    const isTopModal = () => modalStack.at(-1) === dialog;
 
     const focusableElements = () => [...dialog.querySelectorAll(focusableSelector)]
       .filter((element) => element.tabIndex >= 0
@@ -37,8 +59,10 @@ export default function Modal({ title, subtitle, onClose, children }) {
     };
 
     const handleKeyDown = (event) => {
+      if (!isTopModal()) return;
       if (event.key === 'Escape') {
         event.preventDefault();
+        event.stopPropagation();
         closeRef.current();
         return;
       }
@@ -64,7 +88,7 @@ export default function Modal({ title, subtitle, onClose, children }) {
     };
 
     const handleFocusIn = (event) => {
-      if (!dialog.contains(event.target)) focusFirst();
+      if (isTopModal() && !dialog.contains(event.target)) focusFirst();
     };
 
     focusFirst();
@@ -73,14 +97,17 @@ export default function Modal({ title, subtitle, onClose, children }) {
     return () => {
       document.removeEventListener('keydown', handleKeyDown);
       document.removeEventListener('focusin', handleFocusIn);
-      document.body.style.overflow = previousOverflow;
-      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) {
+      const wasTop = isTopModal();
+      const index = modalStack.indexOf(dialog);
+      if (index !== -1) modalStack.splice(index, 1);
+      syncModalLayers();
+      if (wasTop && previousFocus instanceof HTMLElement && previousFocus.isConnected && !previousFocus.closest('[inert]')) {
         previousFocus.focus({ preventScroll: true });
       }
     };
   }, []);
 
-  return <div className="modal-backdrop" onMouseDown={(event) => {
+  return createPortal(<div className="modal-backdrop" onMouseDown={(event) => {
     if (event.target === event.currentTarget) closeRef.current();
   }}>
     <section
@@ -98,5 +125,5 @@ export default function Modal({ title, subtitle, onClose, children }) {
       </div>
       {children}
     </section>
-  </div>;
+  </div>, document.body);
 }

@@ -1,41 +1,35 @@
-import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, Check, ChevronDown, CircleHelp, LockKeyhole, Paperclip, Plus, Search, ShieldCheck } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowLeft, Check, CircleHelp, Download, LockKeyhole, Paperclip, Plus, Search, X } from 'lucide-react';
 import Modal from './Modal.jsx';
 import { HelpButton } from './Help.jsx';
+import { api as request } from '../lib/api.js';
 
-const quickCategories = ['Laudo', 'Atestado', 'Relatório', 'Outros'];
-const moreCategories = ['Declaração', 'Parecer', 'Encaminhamento externo', 'Outros'];
-const documentTypes = [...new Set([...quickCategories, ...moreCategories])];
-const shortDate = (value) => value ? value.split('-').reverse().join('/') : '—';
+const documentTypes = ['Laudo', 'Atestado', 'Relatório', 'Declaração', 'Parecer', 'Encaminhamento externo', 'Outros'];
+const allowedTypes = ['application/pdf', 'image/png', 'image/jpeg'];
+const maxAttachmentSize = 5 * 1024 * 1024;
+const shortDate = (value) => value ? value.slice(0, 10).split('-').reverse().join('/') : '—';
 const moment = (value) => {
-  if (!value) return '—';
   const date = new Date(value);
-  return `${new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric' }).format(date)} • ${new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' }).format(date)}`;
+  return Number.isNaN(date.getTime()) ? '—' : new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' }).format(date);
 };
-const emptyRecord = (student) => ({ studentName: student.name, enrollment: student.enrollment || '', courseClass: [student.course, student.className].filter(Boolean).join(' • '), title: '', kind: 'Registro interno', documentType: '', origin: '', documentDate: '', receivedDate: '', validity: '', context: '', internalNotes: '', attachmentName: '' });
+const fileSize = (value) => value < 1024 * 1024 ? `${Math.ceil(value / 1024)} KB` : `${(value / (1024 * 1024)).toFixed(1)} MB`;
+const emptyRecord = (student) => ({ studentName: student.name, enrollment: student.enrollment || '', courseClass: [student.course, student.className].filter(Boolean).join(' • '), title: '', kind: 'Registro interno', documentType: '', origin: '', documentDate: '', receivedDate: '', validity: '', context: '', internalNotes: '' });
 
-async function request(url, options = {}) {
-  const response = await fetch(url, { headers: { 'Content-Type': 'application/json' }, ...options });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error || 'Não foi possível concluir a solicitação.');
-  return data;
+function readFile(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(',')[1]);
+    reader.onerror = () => reject(new Error('Não foi possível ler o arquivo. Selecione-o novamente.'));
+    reader.readAsDataURL(file);
+  });
 }
 
-function recordSubtitle(record) {
-  if (record.kind === 'Documento recebido') return `Documento recebido • ${(record.documentType || 'tipo não informado').toLocaleLowerCase('pt-BR')} • ${record.origin || 'emissor não informado'}`;
-  return `Registro interno • NAE • ${record.attachmentName ? 'com anexo' : 'sem anexo'}`;
+function AuthorizationHelp() {
+  const [open, setOpen] = useState(false);
+  return <><button type="button" className="button outline" onClick={() => setOpen(true)}><CircleHelp size={15} />Ajuda sobre o acesso</button>{open && <Modal title="Acesso aos registros restritos" onClose={() => setOpen(false)}><div className="help-dialog"><section><h3>Permissões da conta</h3><p>A consulta, a edição e os anexos dependem das permissões concedidas por um administrador. O servidor verifica a sessão e as permissões em cada solicitação. A revogação do acesso encerra as sessões da conta.</p></section><section><h3>Registros separados</h3><p>O conteúdo dos registros e dos anexos permanece nesta área. Salvar não copia documentos ou observações para encaminhamentos à Coordenação.</p></section><section><h3>Histórico</h3><p>Consultas, alterações e ações sobre anexos são registradas na Auditoria com usuário e horário.</p></section><button type="button" className="button outline" onClick={() => setOpen(false)}>Entendi</button></div></Modal>}</>;
 }
 
-function InfoDialog({ title, paragraphs, onClose }) {
-  return <Modal title={title} onClose={onClose}><div className="help-dialog">{paragraphs.map(([heading, text]) => <section key={heading}><h3>{heading}</h3><p>{text}</p></section>)}<button type="button" className="button outline" onClick={onClose}>Entendi</button></div></Modal>;
-}
-const dialogs = {
-  authorization: { title: 'Autorização por usuário e finalidade', paragraphs: [['Acesso individual', 'Cada registro exige autorização própria por usuário, ação, finalidade e vigência. O vínculo institucional não concede acesso automático.'], ['Exemplo desta demonstração', 'Usuário NAE 01 pode consultar e editar REG-001 para acompanhamento educacional individual. Não há validação técnica real.']] },
-  sharing: { title: 'Compartilhamento com a Coordenação', paragraphs: [['Somente o necessário', 'O encaminhamento leva estudante, turma, motivo e contexto educacional autorizados. Documentos, laudos, CID e observações internas não são copiados.'], ['Responsabilidades', 'O NAE registra e acompanha; a Coordenação define a orientação final. Salvar um registro restrito não compartilha nada automaticamente.']] },
-  documents: { title: 'Como registrar documentos externos', paragraphs: [['Registro fiel à fonte', 'Informe o tipo e a origem conforme o documento recebido. Datas e validade desconhecidas podem ficar em branco.'], ['Sem interpretação clínica', 'Não transcreva conteúdo clínico, diagnóstico ou CID. Registre apenas o contexto educacional necessário ao acompanhamento.']] },
-};
-
-export default function RestrictedRecords({ student, onBack, onReferrals, notify }) {
+export default function RestrictedRecords({ student, onBack, notify, permissions = [], onChanged }) {
   const [records, setRecords] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -43,145 +37,172 @@ export default function RestrictedRecords({ student, onBack, onReferrals, notify
   const [activeId, setActiveId] = useState('');
   const [form, setForm] = useState(null);
   const [busy, setBusy] = useState(false);
-  const [dialog, setDialog] = useState('');
-  const [categoryOpen, setCategoryOpen] = useState(false);
-  const [categoryQuery, setCategoryQuery] = useState('');
+  const [attachmentFile, setAttachmentFile] = useState(null);
+  const [removeAttachment, setRemoveAttachment] = useState(false);
+  const fileRef = useRef(null);
+  const canWrite = permissions.includes('records:write');
+  const canUseAttachments = permissions.includes('records:attachments');
 
   const load = async (signal) => {
     const data = await request(`/api/students/${student.id}/records`, { signal });
-    setRecords(data); setError('');
+    if (!signal?.aborted) { setRecords(data); setError(''); }
     return data;
+  };
+  const consult = async (recordId, signal) => {
+    await request(`/api/records/${recordId}/consult`, { method: 'POST', body: '{}', signal });
+    if (!signal?.aborted) setActiveId(recordId);
   };
   useEffect(() => {
     const controller = new AbortController();
-    load(controller.signal).then((data) => { if (data[0]) consult(data[0].id); }).catch((reason) => { if (!controller.signal.aborted) setError(reason.message); }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    setLoading(true);
+    load(controller.signal).then(async (data) => { if (!controller.signal.aborted && data[0]) await consult(data[0].id, controller.signal); }).catch((reason) => { if (!controller.signal.aborted) setError(reason.message); }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, [student.id]);
   useEffect(() => { window.scrollTo({ top: 0 }); }, [Boolean(form)]);
 
-  const consult = (recordId) => {
-    setActiveId(recordId);
-    request(`/api/records/${recordId}/consult`, { method: 'POST', body: '{}' }).catch(() => {});
-  };
   const active = records.find((item) => item.id === activeId) || records[0];
   const shown = useMemo(() => {
     const query = search.trim().toLocaleLowerCase('pt-BR');
     return records.filter((item) => !query || `${item.code} ${item.title} ${item.kind} ${item.documentType} ${item.origin}`.toLocaleLowerCase('pt-BR').includes(query));
   }, [records, search]);
-  const received = records.filter((item) => item.kind === 'Documento recebido').length;
   const update = (key, value) => setForm((current) => ({ ...current, [key]: value }));
-  const pickCategory = (category) => setForm((current) => ({ ...current, documentType: current.documentType === category ? '' : category, kind: current.documentType === category ? 'Registro interno' : 'Documento recebido' }));
+  const openForm = (record = null) => { setError(''); setAttachmentFile(null); setRemoveAttachment(false); setForm({ ...emptyRecord(student), ...record }); };
+  const closeForm = () => { if (!busy) { setForm(null); setError(''); setAttachmentFile(null); setRemoveAttachment(false); } };
+  const selectFile = (file) => {
+    if (!file) return;
+    if (!allowedTypes.includes(file.type) || !file.size || file.size > maxAttachmentSize) {
+      setError('Selecione um PDF, PNG ou JPG de até 5 MB. O arquivo não pode estar vazio.');
+      if (fileRef.current) fileRef.current.value = '';
+      return;
+    }
+    setAttachmentFile(file); setRemoveAttachment(false); setError('');
+  };
+  const clearAttachment = () => { setAttachmentFile(null); setRemoveAttachment(Boolean(form.attachmentName || form.attachment)); if (fileRef.current) fileRef.current.value = ''; };
 
   const submit = async (event) => {
     event.preventDefault();
-    if (busy) return;
+    if (busy || !canWrite) return;
     if (!form.studentName.trim()) { setError('Informe o nome do estudante.'); return; }
-    const payload = { ...form, title: form.title.trim() || (form.documentType ? `${form.documentType} recebido` : 'Registro de acompanhamento'), kind: form.documentType ? 'Documento recebido' : 'Registro interno' };
-    setBusy(true);
+    const keys = ['studentName', 'enrollment', 'courseClass', 'documentType', 'origin', 'documentDate', 'receivedDate', 'validity', 'context', 'internalNotes'];
+    const payload = Object.fromEntries(keys.map((key) => [key, form[key] || '']));
+    payload.title = form.title.trim() || (form.documentType ? `${form.documentType} recebido` : 'Registro de acompanhamento');
+    payload.kind = form.documentType ? 'Documento recebido' : 'Registro interno';
+    setBusy(true); setError('');
+    let recordSaved = false;
+    let attachmentSaved = false;
+    let completionMessage = '';
     try {
-      const saved = await request(form.id ? `/api/records/${form.id}` : `/api/students/${student.id}/records`, { method: form.id ? 'PATCH' : 'POST', body: JSON.stringify(payload) });
-      await load(); setActiveId(saved.id); setForm(null); setError('');
-      notify?.(form.id ? `Registro ${saved.code} atualizado. Alteração registrada na Auditoria.` : `Registro ${saved.code} criado. Nenhum compartilhamento automático foi feito.`);
+      let saved = await request(form.id ? `/api/records/${form.id}` : `/api/students/${student.id}/records`, { method: form.id ? 'PATCH' : 'POST', body: JSON.stringify(payload) });
+      recordSaved = true;
+      setForm({ ...emptyRecord(student), ...saved });
+      setRecords((current) => [saved, ...current.filter((record) => record.id !== saved.id)]);
+      setActiveId(saved.id);
+      if (attachmentFile) {
+        const data = await readFile(attachmentFile);
+        saved = await request(`/api/records/${saved.id}/attachment`, { method: 'POST', body: JSON.stringify({ name: attachmentFile.name, mimeType: attachmentFile.type, data }) });
+        attachmentSaved = true;
+        setAttachmentFile(null);
+      } else if (removeAttachment) {
+        saved = await request(`/api/records/${saved.id}/attachment`, { method: 'DELETE' });
+        attachmentSaved = true;
+        setRemoveAttachment(false);
+      }
+      setForm({ ...emptyRecord(student), ...saved });
+      setRecords((current) => [saved, ...current.filter((record) => record.id !== saved.id)]);
+      await load();
+      setForm(null);
+      completionMessage = `Registro ${saved.code} salvo${attachmentSaved ? ' com a alteração do anexo' : ''}.`;
+    } catch (reason) {
+      setError(recordSaved ? `Os dados do registro foram salvos. ${attachmentSaved ? 'A alteração do anexo também foi salva. ' : ''}${reason.message} Você pode tentar novamente nesta tela.` : reason.message);
+    }
+    if (recordSaved) {
+      try { await onChanged?.(); }
+      catch {
+        const message = 'Não foi possível atualizar os dados das outras telas. Recarregue os dados.';
+        if (completionMessage) completionMessage += ` ${message}`;
+        else setError((current) => `${current} ${message}`);
+      }
+    }
+    setBusy(false);
+    if (completionMessage) notify?.(completionMessage);
+  };
+
+  const downloadAttachment = async (record) => {
+    if (busy) return;
+    setBusy(true); setError('');
+    try {
+      const response = await fetch(`/api/records/${record.id}/attachment`, { credentials: 'same-origin' });
+      if (!response.ok) {
+        if (response.status === 401) window.dispatchEvent(new Event('nae-session-expired'));
+        const data = await response.json().catch(() => ({}));
+        throw new Error(data.error || 'Não foi possível baixar o anexo.');
+      }
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url; link.download = record.attachment?.name || record.attachmentName || 'anexo';
+      document.body.appendChild(link); link.click(); link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (reason) { setError(reason.message); }
     finally { setBusy(false); }
   };
 
   if (form) {
-    const filteredCategories = moreCategories.filter((item) => item.toLocaleLowerCase('pt-BR').includes(categoryQuery.trim().toLocaleLowerCase('pt-BR')));
+    const existingName = form.attachment?.name || form.attachmentName;
+    const currentName = attachmentFile?.name || (!removeAttachment ? existingName : '');
     return <div className="rr-page">
-      <header className="rr-heading"><div><h1>{form.id ? `Registros restritos / Editar ${form.code}` : 'Registros restritos / Cadastro manual'}</h1><p>Registros restritos / {form.id ? form.title : 'Novo registro'}</p></div><button type="button" className="button outline" onClick={() => { setForm(null); setError(''); }}><ArrowLeft size={15} />Voltar aos registros</button></header>
-      <section className="rr-intro"><HelpButton topic="documentos">Acolhimento sem exigência de documentos</HelpButton><p>O NAE registra o contexto educacional e os documentos recebidos sem exigir diagnóstico, laudo ou cadastro prévio.</p></section>
+      <header className="rr-heading"><div><h1>{form.id ? `Editar registro ${form.code}` : 'Novo registro restrito'}</h1><p>{student.name}</p></div><button type="button" className="button outline" disabled={busy} onClick={closeForm}><ArrowLeft size={15} />Voltar aos registros</button></header>
       <form className="rr-form-grid" onSubmit={submit}>
         <div className="rr-form-main">
           <section className="panel rr-section">
-            <h2>Identificação do estudante e contexto educacional</h2>
-            <span className="rr-tag">Identificação manual (sem cadastro prévio obrigatório)</span>
-            <label className="field">Nome do estudante <span>*</span><input required maxLength="120" value={form.studentName} onChange={(event) => update('studentName', event.target.value)} placeholder="Nome do estudante" /></label>
-            <div className="rr-two">
-              <label className="field">Matrícula (opcional)<input maxLength="30" value={form.enrollment} onChange={(event) => update('enrollment', event.target.value)} placeholder="Matrícula, se conhecida" /></label>
-              <label className="field">Curso / turma (opcional)<input maxLength="120" value={form.courseClass} onChange={(event) => update('courseClass', event.target.value)} placeholder="Curso e turma, se conhecidos" /></label>
-            </div>
-            <small className="rr-hint">Registre o nome do estudante e, se disponíveis, matrícula, curso e contexto educacional relevante.</small>
+            <h2>Identificação e contexto educacional</h2>
+            <label className="field">Nome do estudante <span>*</span><input required disabled={busy} maxLength="120" value={form.studentName} onChange={(event) => update('studentName', event.target.value)} /></label>
+            <div className="rr-two"><label className="field">Matrícula (opcional)<input disabled={busy} maxLength="30" value={form.enrollment} onChange={(event) => update('enrollment', event.target.value)} /></label><label className="field">Curso / turma (opcional)<input disabled={busy} maxLength="120" value={form.courseClass} onChange={(event) => update('courseClass', event.target.value)} /></label></div>
+            <label className="field">Título do registro (opcional)<input disabled={busy} maxLength="120" value={form.title} onChange={(event) => update('title', event.target.value)} placeholder="Ex.: Acolhimento inicial" /></label>
+            <label className="field">Contexto educacional e necessidades informadas<textarea disabled={busy} rows="4" maxLength="2000" value={form.context} onChange={(event) => update('context', event.target.value)} /></label>
+            <label className="field">Observações internas (opcional)<textarea disabled={busy} rows="3" maxLength="1500" value={form.internalNotes} onChange={(event) => update('internalNotes', event.target.value)} /></label>
           </section>
-
           <section className="panel rr-section">
-            <h2>Documentos recebidos e registro interno</h2>
-            <label className="field">Título do registro (opcional)<input maxLength="120" value={form.title} onChange={(event) => update('title', event.target.value)} placeholder="Ex.: Acolhimento inicial" /></label>
-            <div className="rr-box">
-              <strong className="rr-box-title"><Paperclip size={16} />Documento externo recebido</strong>
-              <button type="button" className="button outline rr-inline-help" onClick={() => setDialog('documents')}><CircleHelp size={15} />Como registrar documentos externos</button>
-              <div className="rr-chips" role="group" aria-label="Categoria do documento">
-                {quickCategories.map((category) => <button type="button" key={category} aria-pressed={form.documentType === category} className={form.documentType === category ? 'selected' : ''} onClick={() => pickCategory(category)}>{category}</button>)}
-                <button type="button" className={moreCategories.includes(form.documentType) && !quickCategories.includes(form.documentType) ? 'selected' : ''} onClick={() => { setCategoryQuery(''); setCategoryOpen(true); }}>{moreCategories.includes(form.documentType) && !quickCategories.includes(form.documentType) ? form.documentType : 'Mais categorias'}<ChevronDown size={14} /></button>
-              </div>
-              <div className="rr-two">
-                <label className="field">Tipo de documento (opcional)<select value={form.documentType} onChange={(event) => setForm((current) => ({ ...current, documentType: event.target.value, kind: event.target.value ? 'Documento recebido' : 'Registro interno' }))}><option value="">Sem documento • registro interno</option>{documentTypes.map((item) => <option key={item}>{item}</option>)}</select></label>
-                <label className="field">Origem do documento (opcional)<input maxLength="160" disabled={!form.documentType} value={form.origin} onChange={(event) => update('origin', event.target.value)} placeholder="Instituição ou profissional emissor" /></label>
-                <label className="field">Data do documento (opcional)<input type="date" disabled={!form.documentType} value={form.documentDate} onChange={(event) => update('documentDate', event.target.value)} /></label>
-                <label className="field">Data de recebimento (opcional)<input type="date" disabled={!form.documentType} value={form.receivedDate} onChange={(event) => update('receivedDate', event.target.value)} /></label>
-              </div>
-              <label className="field">Validade expressa no documento (opcional)<input maxLength="120" disabled={!form.documentType} value={form.validity} onChange={(event) => update('validity', event.target.value)} placeholder="Se mencionada no documento" /></label>
-              <small className="rr-hint">Tipo, origem, datas ou validade desconhecidos? Deixe os campos em branco.</small>
+            <div className="rr-panel-head"><h2>Documento recebido (opcional)</h2><HelpButton topic="documentos">Ajuda</HelpButton></div>
+            <div className="rr-two">
+              <label className="field">Tipo de documento<select disabled={busy} value={form.documentType} onChange={(event) => update('documentType', event.target.value)}><option value="">Sem documento • registro interno</option>{documentTypes.map((item) => <option key={item}>{item}</option>)}</select></label>
+              <label className="field">Origem do documento<input maxLength="160" disabled={busy || !form.documentType} value={form.origin} onChange={(event) => update('origin', event.target.value)} /></label>
+              <label className="field">Data do documento<input type="date" disabled={busy || !form.documentType} value={form.documentDate} onChange={(event) => update('documentDate', event.target.value)} /></label>
+              <label className="field">Data de recebimento<input type="date" disabled={busy || !form.documentType} value={form.receivedDate} onChange={(event) => update('receivedDate', event.target.value)} /></label>
             </div>
-            <div className="rr-box rr-box-plain">
-              <strong className="rr-box-title">Contexto e necessidades educacionais</strong>
-              <small className="rr-hint">Registre o contexto educacional e as necessidades informadas, sem inferir diagnóstico ou transcrever conteúdo clínico.</small>
-            </div>
-            <label className="field">Contexto educacional e necessidades informadas<textarea rows="4" maxLength="2000" value={form.context} onChange={(event) => update('context', event.target.value)} placeholder="Relate o contexto educacional, necessidades informadas e a fonte." /></label>
-            <label className="field">Observações internas (opcional)<textarea rows="3" maxLength="1500" value={form.internalNotes} onChange={(event) => update('internalNotes', event.target.value)} placeholder="Detalhes complementares para a equipe NAE." /></label>
-            <div className="rr-box">
-              <strong className="rr-box-title"><Paperclip size={16} />Anexo opcional</strong>
-              <div className="rr-attachment"><button type="button" className="button outline" disabled title="Armazenamento de anexos não disponível nesta demonstração">Anexo indisponível</button><span>Nenhum arquivo adicionado.</span></div>
-            </div>
-            <small className="rr-hint">Sem armazenamento confidencial ou controle técnico de acesso. Não insira dados reais. Anexos indisponíveis nesta demonstração.</small>
+            <label className="field">Validade expressa no documento<input maxLength="120" disabled={busy || !form.documentType} value={form.validity} onChange={(event) => update('validity', event.target.value)} /></label>
+            <h3><Paperclip size={16} /> Anexo opcional</h3>
+            {canUseAttachments ? <>
+              <input ref={fileRef} type="file" accept="application/pdf,image/png,image/jpeg" hidden disabled={busy} aria-label="Selecionar anexo do registro" onChange={(event) => selectFile(event.target.files?.[0])} />
+              <div className="rr-attachment"><button type="button" className="button outline" disabled={busy} onClick={() => { if (fileRef.current) { fileRef.current.value = ''; fileRef.current.click(); } }}><Paperclip size={15} />{currentName ? 'Substituir arquivo' : 'Selecionar arquivo'}</button>{currentName && <button type="button" className="button outline" disabled={busy} onClick={clearAttachment}><X size={15} />Remover anexo</button>}</div>
+              <p role="status">{currentName ? `${currentName}${attachmentFile ? ` • ${fileSize(attachmentFile.size)} • aguardando salvar` : ''}` : removeAttachment ? 'O anexo será removido ao salvar.' : 'Nenhum arquivo selecionado.'}</p>
+              <small className="rr-hint">PDF, PNG ou JPG • até 5 MB.</small>
+            </> : <p>Anexos exigem permissão específica da conta.</p>}
           </section>
           {error && <p className="form-error" role="alert">{error}</p>}
-          <div className="rr-actions"><small>* Apenas o nome é obrigatório.<br />Registro pela equipe NAE</small><button type="button" className="button outline" onClick={() => { setForm(null); setError(''); }}>Cancelar</button><button className="button primary" disabled={busy}><Check size={15} />{busy ? 'Salvando…' : form.id ? 'Salvar alterações' : 'Salvar registro'}</button></div>
+          <div className="rr-actions"><small>* Nome obrigatório.</small><button type="button" className="button outline" disabled={busy} onClick={closeForm}>Cancelar</button><button className="button primary" disabled={busy || !canWrite}><Check size={15} />{busy ? 'Salvando…' : 'Salvar registro'}</button></div>
         </div>
-        <aside className="rr-side">
-          <section className="panel"><h2>Registro confidencial</h2><p className="rr-lock"><LockKeyhole size={16} />Área restrita do NAE</p><p>Não compartilhe com professores nem copie para encaminhamentos.</p><div className="rr-box"><strong>Acesso previsto por usuário e finalidade</strong><button type="button" className="button outline" onClick={() => setDialog('authorization')}><CircleHelp size={15} />Autorização por usuário e finalidade</button></div></section>
-          <section className="panel"><h2>Encaminhamento separado</h2><p>O NAE registra e acompanha; a Coordenação define a orientação final.</p><button type="button" className="button outline" onClick={() => setDialog('sharing')}><CircleHelp size={15} />Compartilhamento com a Coordenação</button><p><strong>Registro sigiloso e encaminhamento não têm compartilhamento automático.</strong></p></section>
-        </aside>
+        <aside className="rr-side"><section className="panel"><h2><LockKeyhole size={16} /> Registro restrito</h2><p>{student.name}</p><AuthorizationHelp /></section></aside>
       </form>
-      {categoryOpen && <Modal title="Mais categorias de documentos" onClose={() => setCategoryOpen(false)}><div className="rr-category-dialog"><label className="field">Pesquisar categoria<input value={categoryQuery} onChange={(event) => setCategoryQuery(event.target.value)} placeholder="Buscar por nome" /></label><div className="rr-category-list">{filteredCategories.map((category) => <button type="button" key={category} className={`button outline ${form.documentType === category ? 'selected' : ''}`} onClick={() => { setForm((current) => ({ ...current, documentType: category, kind: 'Documento recebido' })); setCategoryOpen(false); }}>{category}</button>)}{!filteredCategories.length && <p>Nenhuma categoria encontrada. “Outros” permanece disponível.</p>}</div><small>“Outros” permanece disponível durante a pesquisa.</small></div></Modal>}
-      {dialog && <InfoDialog {...dialogs[dialog]} onClose={() => setDialog('')} />}
     </div>;
   }
 
   return <div className="rr-page">
-    <header className="rr-heading"><div><h1>Registros restritos</h1><p>Estudantes / {student.name} / Registros restritos</p></div><div className="rr-heading-actions"><button type="button" className="button outline" onClick={onBack}><ArrowLeft size={15} />Voltar</button><button type="button" className="button primary" onClick={() => { setError(''); setForm(emptyRecord(student)); }}><Plus size={16} />Registro manual</button></div></header>
-    <div className="rr-notice">Demonstração com dados fictícios, sem controle real de acesso. Consultas e alterações ficam registradas na Auditoria. Não insira dados reais.</div>
+    <header className="rr-heading"><div><h1>Registros restritos</h1><p>{student.name} • {student.course} • Matrícula {student.enrollment}</p></div><div className="rr-heading-actions"><AuthorizationHelp /><button type="button" className="button outline" onClick={onBack}><ArrowLeft size={15} />Voltar</button>{canWrite && <button type="button" className="button primary" onClick={() => openForm()}><Plus size={16} />Novo registro</button>}</div></header>
     {error && <div className="data-error" role="alert"><span>{error}</span><button className="button outline" onClick={() => load().catch((reason) => setError(reason.message))}>Tentar novamente</button></div>}
-    <div className="rr-grid">
-      <div className="rr-main">
-        <section className="panel rr-section">
-          <div className="rr-panel-head"><div><h2>Registros restritos de {student.name}</h2><p>{student.course} • Matrícula {student.enrollment}</p></div><span className="count-chip">{records.length} {records.length === 1 ? 'item' : 'itens'}</span></div>
-          <label className="field rr-search">Buscar registro ou documento<span className="rr-search-input"><Search size={16} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar por título, tipo ou origem" /></span></label>
-          {loading ? <p role="status">Carregando registros…</p> : shown.length ? <div className="table-wrap"><table className="rr-table"><thead><tr><th>Tipo de registro</th><th>Data</th><th>Anexo</th><th>Ação</th></tr></thead><tbody>{shown.map((record) => <tr key={record.id} className={active?.id === record.id ? 'is-active' : ''}><td><strong>{record.title}</strong><small>{recordSubtitle(record)}</small></td><td>{shortDate(record.receivedDate || record.documentDate || record.createdAt)}</td><td>{record.attachmentName || 'Sem anexo'}</td><td>{active?.id === record.id ? <span className="rr-current">Em consulta</span> : <button className="text-action" onClick={() => consult(record.id)}>Consultar</button>}</td></tr>)}</tbody></table></div> : <div className="empty-state"><p>{records.length ? 'Nenhum registro corresponde à busca.' : 'Nenhum registro restrito para este estudante. Use “Registro manual” para criar o primeiro.'}</p></div>}
-          <small className="rr-hint">{received} {received === 1 ? 'documento recebido' : 'documentos recebidos'} • {records.length - received} {records.length - received === 1 ? 'registro interno' : 'registros internos'} • autorização específica por registro.</small>
-        </section>
-        {active && <section className="panel rr-section rr-detail">
-          <div className="rr-panel-head"><div><h2>Consulta do {active.kind === 'Documento recebido' ? 'documento recebido' : 'registro interno'} • {active.title}</h2><p>{active.kind} • NAE • {shortDate(active.createdAt)} • {active.code} • {active.attachmentName ? 'com anexo' : 'sem anexo'}</p></div><LockKeyhole size={18} className="rr-lock-icon" /></div>
-          <h3>Identificação e contexto do acolhimento</h3>
-          <p>{active.studentName}{active.enrollment ? ` • matrícula ${active.enrollment}` : ''}{active.courseClass ? ` • ${active.courseClass}` : ''}</p>
-          <p>{active.context || 'Contexto educacional não informado.'}</p>
-          <h3>Origem, classificação e contexto do registro</h3>
-          <p>{active.kind === 'Documento recebido' ? `Documento recebido: ${active.documentType || 'tipo não informado'} • origem: ${active.origin || 'não informada'}${active.documentDate ? ` • emitido em ${shortDate(active.documentDate)}` : ''}${active.validity ? ` • validade: ${active.validity}` : ''}.` : 'Registro interno do NAE; não é laudo ou diagnóstico. Sem documento externo anexado.'}</p>
-          {active.internalNotes && <p>Nota interna: {active.internalNotes}</p>}
-          <div className="rr-detail-actions"><button className="button outline" onClick={() => { setError(''); setForm({ ...emptyRecord(student), ...active }); }}>Editar registro</button><span>Sem anexo • conteúdo restrito, separado dos encaminhamentos à Coordenação.</span></div>
-        </section>}
-        {active && <section className="panel rr-section">
-          <h2>Histórico de alterações do registro {active.kind === 'Documento recebido' ? 'recebido' : 'interno'}</h2>
-          <div className="table-wrap"><table className="rr-history"><thead><tr><th>Quem</th><th>Quando</th><th>Ação</th></tr></thead><tbody>{(active.history || []).map((item) => <tr key={item.id}><td>{item.user}</td><td>{moment(item.at)}</td><td>{item.text}</td></tr>)}</tbody></table></div>
-          <small className="rr-hint">Consultas, recusas e compartilhamentos ficam na Auditoria, com autorização própria.</small>
-        </section>}
-      </div>
-      <aside className="rr-side">
-        <section className="panel"><h2>Autorização por usuário e finalidade do NAE</h2><p>Exemplo de autorização fictícia para consulta e edição do registro interno {active?.code || 'REG-001'}.</p><div className="rr-box"><div className="rr-permission-head"><strong>Usuário NAE 01</strong><span className="rr-badge">Autorização fictícia</span></div><p>Escopo: {active?.code || 'REG-001'} ({active?.title?.toLocaleLowerCase('pt-BR') || 'acolhimento inicial'})<br />Ações: consultar e editar<br />Finalidade: acompanhamento educacional individual</p><small>Exemplo fictício, sem autorização real e sem acesso automático a outros registros.</small></div><p>Escopo limitado ao registro consultado. Outros registros internos, documentos recebidos e a Auditoria exigem autorização própria.</p><button type="button" className="button outline wide" onClick={() => setDialog('authorization')}>Revisar autorização</button></section>
-        <section className="panel"><h2>Encaminhamentos à Coordenação</h2><p>O NAE acompanha status e histórico; a Coordenação define a orientação final. O compartilhamento não é automático.</p><div className="rr-box"><strong>Somente dados necessários, autorizados e pertinentes ao NAE</strong><button type="button" className="button outline" onClick={() => setDialog('sharing')}><ShieldCheck size={15} />Compartilhamento com a Coordenação</button></div><button type="button" className="button outline wide" onClick={onReferrals}>Ver encaminhamentos</button></section>
-        <small className="rr-footnote">NAE educacional • não emite diagnóstico, laudo ou avaliação clínica.</small>
-      </aside>
-    </div>
-    {dialog && <InfoDialog {...dialogs[dialog]} onClose={() => setDialog('')} />}
+    <section className="panel rr-section">
+      <div className="rr-panel-head"><h2>Registros e documentos</h2><span className="count-chip">{records.length} {records.length === 1 ? 'item' : 'itens'}</span></div>
+      <label className="field rr-search">Buscar registro ou documento<span className="rr-search-input"><Search size={16} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Título, tipo ou origem" /></span></label>
+      {loading ? <p role="status">Carregando registros…</p> : shown.length ? <div className="table-wrap"><table className="rr-table"><thead><tr><th>Registro</th><th>Data</th><th>Anexo</th><th>Ação</th></tr></thead><tbody>{shown.map((record) => <tr key={record.id} className={active?.id === record.id ? 'is-active' : ''}><td><strong>{record.title}</strong><small>{record.code} • {record.kind}</small></td><td>{shortDate(record.receivedDate || record.documentDate || record.createdAt)}</td><td>{record.attachment?.name || record.attachmentName || 'Sem anexo'}</td><td>{active?.id === record.id ? <span className="rr-current">Em consulta</span> : <button className="text-action" onClick={() => consult(record.id).catch((reason) => setError(reason.message))}>Consultar</button>}</td></tr>)}</tbody></table></div> : <div className="empty-state"><p>{records.length ? 'Nenhum registro corresponde à busca.' : 'Nenhum registro restrito para este estudante.'}</p></div>}
+    </section>
+    {active && <section className="panel rr-section rr-detail">
+      <div className="rr-panel-head"><div><h2>{active.title}</h2><p>{active.code} • {active.kind} • {shortDate(active.createdAt)}</p></div><LockKeyhole size={18} className="rr-lock-icon" /></div>
+      <h3>Identificação e contexto</h3><p>{active.studentName}{active.enrollment ? ` • ${active.enrollment}` : ''}{active.courseClass ? ` • ${active.courseClass}` : ''}</p><p>{active.context || 'Contexto educacional não informado.'}</p>
+      {active.documentType && <><h3>Documento recebido</h3><p>{active.documentType}{active.origin ? ` • ${active.origin}` : ''}{active.documentDate ? ` • emissão ${shortDate(active.documentDate)}` : ''}{active.receivedDate ? ` • recebido em ${shortDate(active.receivedDate)}` : ''}{active.validity ? ` • validade ${active.validity}` : ''}</p></>}
+      {active.internalNotes && <><h3>Observações internas</h3><p>{active.internalNotes}</p></>}
+      {(active.attachment || active.attachmentName) && <><h3>Anexo</h3><p>{active.attachment?.name || active.attachmentName}{active.attachment?.size ? ` • ${fileSize(active.attachment.size)}` : ''}</p></>}
+      <div className="rr-detail-actions">{canWrite && <button className="button outline" disabled={busy} onClick={() => openForm(active)}>Editar registro</button>}{active.attachment && canUseAttachments && <button className="button outline" disabled={busy} onClick={() => downloadAttachment(active)}><Download size={15} />Baixar anexo</button>}</div>
+    </section>}
+    {active && <section className="panel rr-section"><h2>Histórico do registro</h2><div className="table-wrap"><table className="rr-history"><thead><tr><th>Quem</th><th>Quando</th><th>Ação</th></tr></thead><tbody>{(active.history || []).map((item) => <tr key={item.id}><td>{item.user}</td><td>{moment(item.at)}</td><td>{item.text}</td></tr>)}</tbody></table></div>{!active.history?.length && <p>Nenhuma alteração registrada.</p>}</section>}
   </div>;
 }
